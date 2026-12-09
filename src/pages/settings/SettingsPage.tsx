@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ChevronRight, CloudOff, PanelLeft } from 'lucide-react';
+import { ChevronRight, PanelLeft } from 'lucide-react';
 import { useProfile } from '../../services/account/useProfile';
 import { setSpaceVisible, useHiddenSpaces } from '../../services/settings/spaceVisibility';
 import { setSidebarHoverExpand, useSidebarHoverExpand } from '../../services/settings/sidebarPrefs';
@@ -29,7 +29,7 @@ export function SettingsPage() {
 
 /** Kurze Account-Karte – führt zur Account-Seite */
 function AccountCard() {
-  const { displayName, profile, signedIn } = useProfile();
+  const { displayName, profile } = useProfile();
   return (
     <Link
       to="/account"
@@ -39,14 +39,7 @@ function AccountCard() {
       <div className="min-w-0 flex-1">
         <div className="truncate text-[0.9375rem] font-semibold">{displayName}</div>
         <div className="flex items-center gap-1.5 truncate text-[0.8125rem] text-muted">
-          {profile?.email ? (
-            profile.email
-          ) : (
-            <>
-              <CloudOff size={13} className="shrink-0" />
-              {signedIn ? 'Angemeldet' : 'Nicht angemeldet · nur auf diesem Gerät'}
-            </>
-          )}
+          {profile?.email}
         </div>
       </div>
       <ChevronRight size={18} className="shrink-0 text-muted" />

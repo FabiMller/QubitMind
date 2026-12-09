@@ -6,11 +6,9 @@ import { flushBeforeSignOut } from '../sync/syncEngine';
 /**
  * Anmeldestatus (Space-übergreifend).
  *
- * Mit Supabase (VITE_SUPABASE_URL/-ANON_KEY gesetzt): Anmeldung per E-Mail + Passwort.
- * Es gibt bewusst keine Registrierung – Konten werden im Supabase-Dashboard angelegt,
- * und dort ist „Allow new users to sign up“ ausgeschaltet.
- *
- * Ohne Supabase: lokaler Modus wie in Phase 1 („Abmelden“ sperrt nur diesen Browser).
+ * Ausschließlich über Supabase Auth (E-Mail + Passwort). Es gibt bewusst keine Registrierung –
+ * Konten werden im Supabase-Dashboard angelegt, dort ist „Allow new users to sign up“ ausgeschaltet.
+ * Ohne Supabase-Zugangsdaten im Build bleibt man abgemeldet (es gibt keinen lokalen Modus).
  */
 export type SessionStatus = 'loading' | 'signed-in' | 'signed-out';
 export interface SessionState {
@@ -38,11 +36,11 @@ function fromUser(user: User): SessionState {
   };
 }
 
-const LOCAL_KEY = 'qubitmind:session';
 const listeners = new Set<() => void>();
-let state: SessionState = supabase
-  ? { status: 'loading', ...SIGNED_OUT }
-  : { status: localStorage.getItem(LOCAL_KEY) === 'signed-out' ? 'signed-out' : 'signed-in', ...SIGNED_OUT };
+let state: SessionState = { status: supabase ? 'loading' : 'signed-out', ...SIGNED_OUT };
+
+// Überbleibsel des früheren lokalen Modus entfernen
+localStorage.removeItem('qubitmind:session');
 
 function set(next: SessionState) {
   state = next;
@@ -90,33 +88,18 @@ export async function updateDisplayName(name: string): Promise<void> {
 
 function subscribe(cb: () => void) {
   listeners.add(cb);
-  if (supabase) return () => listeners.delete(cb);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key !== LOCAL_KEY) return;
-    set({ ...state, status: e.newValue === 'signed-out' ? 'signed-out' : 'signed-in' });
-  };
-  window.addEventListener('storage', onStorage);
-  return () => {
-    listeners.delete(cb);
-    window.removeEventListener('storage', onStorage);
-  };
+  return () => listeners.delete(cb);
 }
 
 /** Anmelden. Wirft einen Fehler mit deutscher Meldung, wenn es nicht klappt. */
 export async function signIn(email?: string, password?: string): Promise<void> {
-  if (!supabase) {
-    localStorage.removeItem(LOCAL_KEY);
-    return set({ ...state, status: 'signed-in' });
-  }
+  if (!supabase) throw new Error('Die App ist nicht mit dem Server verbunden.');
   const { error } = await supabase.auth.signInWithPassword({ email: email?.trim() ?? '', password: password ?? '' });
   if (error) throw new Error(signInMessage(error.message));
 }
 
 export async function signOut(): Promise<void> {
-  if (!supabase) {
-    localStorage.setItem(LOCAL_KEY, 'signed-out');
-    return set({ ...state, status: 'signed-out' });
-  }
+  if (!supabase) return;
   await flushBeforeSignOut();
   await supabase.auth.signOut();
 }

@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Cloud, CloudOff, LogOut, RefreshCw, Smartphone } from 'lucide-react';
+import { Cloud, LogOut, RefreshCw, Smartphone } from 'lucide-react';
 import { syncNow, useSyncStatus } from '../../services/sync/syncEngine';
 import { cn } from '../../utils/cn';
 import { useNavigate } from 'react-router-dom';
-import { signOut, useSession } from '../../services/account/session';
+import { signOut } from '../../services/account/session';
 import { Modal } from '../../components/ui/Modal';
 import { useProfile } from '../../services/account/useProfile';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -41,9 +41,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function AccountSection() {
-  const { profile, save, displayName, signedIn } = useProfile();
-  const session = useSession();
-  const cloudEmail = session.email;
+  const { profile, save, displayName } = useProfile();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [saved, setSaved] = useState(false);
@@ -56,13 +54,13 @@ function AccountSection() {
     setEmail(profile.email);
   }, [profile]);
 
-  const dirty = !!profile && (name.trim() !== profile.display_name || (!signedIn && email !== profile.email));
+  const dirty = !!profile && name.trim() !== profile.display_name;
 
   const onSave = async () => {
     setBusy(true);
     setError(null);
     try {
-      await save(signedIn ? { display_name: name.trim() } : { display_name: name.trim(), email: email.trim() });
+      await save({ display_name: name.trim() });
       setSaved(true);
       window.setTimeout(() => setSaved(false), 1800);
     } catch (err) {
@@ -80,8 +78,8 @@ function AccountSection() {
           <div className="min-w-0">
             <div className="truncate text-[1rem] font-semibold">{name.trim() || displayName}</div>
             <div className="flex items-center gap-1.5 text-[0.8125rem] text-muted">
-              {cloudEmail ? <Cloud size={13} /> : <CloudOff size={13} />}
-              <span className="truncate">{cloudEmail ? `Angemeldet als ${cloudEmail}` : 'Lokales Konto – nicht angemeldet'}</span>
+              <Cloud size={13} />
+              <span className="truncate">Angemeldet als {profile?.email}</span>
             </div>
             {profile?.created_at && <div className="text-[0.75rem] text-muted">Erstellt am {dateFmt.format(new Date(profile.created_at))}</div>}
           </div>
@@ -97,15 +95,9 @@ function AccountSection() {
           <Field label="Anzeigename">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Wie sollen wir dich nennen?" maxLength={60} />
           </Field>
-          {signedIn ? (
-            <Field label="E-Mail" hint="Die Anmelde-E-Mail lässt sich nur im Supabase-Dashboard ändern.">
-              <Input type="email" value={email} readOnly disabled className="cursor-not-allowed opacity-70" />
-            </Field>
-          ) : (
-            <Field label="E-Mail" hint="Nur fürs lokale Profil.">
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@beispiel.de" />
-            </Field>
-          )}
+          <Field label="E-Mail" hint="Die Anmelde-E-Mail lässt sich nur im Supabase-Dashboard ändern.">
+            <Input type="email" value={email} readOnly disabled className="cursor-not-allowed opacity-70" />
+          </Field>
           <div className="flex items-center gap-3 sm:col-span-2">
             <Button type="submit" variant="primary" disabled={!dirty || busy}>
               {busy ? 'Speichern …' : 'Speichern'}
@@ -115,13 +107,7 @@ function AccountSection() {
           </div>
         </form>
 
-        {cloudEmail ? (
-          <SyncRow />
-        ) : (
-          <p className="mt-5 border-t border-line pt-4 text-[0.8125rem] text-muted">
-            Nicht mit der Cloud verbunden. Dein Konto gilt nur für diesen Browser.
-          </p>
-        )}
+        <SyncRow />
       </div>
     </Section>
   );
