@@ -20,9 +20,13 @@ export interface SessionState {
   displayName: string;
   /** Konto erstellt am (Supabase) */
   createdAt: string | null;
+  /** Profilbild: media_id im Bucket „media“ (user_metadata.avatar_id) */
+  avatarId: string | null;
+  /** Synchronisierte Einstellungen (user_metadata.prefs) – siehe services/settings/cloudPrefs.ts */
+  prefs: Record<string, string | null> | null;
 }
 
-const SIGNED_OUT = { email: null, userId: null, displayName: '', createdAt: null } as const;
+const SIGNED_OUT = { email: null, userId: null, displayName: '', createdAt: null, avatarId: null, prefs: null } as const;
 
 function fromUser(user: User): SessionState {
   const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
@@ -33,6 +37,8 @@ function fromUser(user: User): SessionState {
     userId: user.id,
     displayName: typeof name === 'string' ? name.trim() : '',
     createdAt: user.created_at ?? null,
+    avatarId: typeof meta.avatar_id === 'string' && meta.avatar_id ? meta.avatar_id : null,
+    prefs: meta.prefs && typeof meta.prefs === 'object' ? (meta.prefs as Record<string, string | null>) : null,
   };
 }
 
@@ -78,12 +84,28 @@ async function refreshUser() {
   }
 }
 
-/** Anzeigenamen im Supabase-Konto speichern */
-export async function updateDisplayName(name: string): Promise<void> {
+/** Felder in user_metadata des Supabase-Kontos speichern (andere Felder bleiben erhalten) */
+export async function updateUserMeta(patch: Record<string, unknown>, failMessage = 'Speichern fehlgeschlagen.'): Promise<void> {
   if (!supabase) throw new Error('Nicht mit Supabase verbunden.');
-  const { data, error } = await supabase.auth.updateUser({ data: { display_name: name.trim() } });
-  if (error) throw new Error('Name konnte nicht gespeichert werden.');
+  const { data, error } = await supabase.auth.updateUser({ data: patch });
+  if (error) throw new Error(failMessage);
   if (data.user) set(fromUser(data.user));
+}
+
+/** Anzeigenamen im Supabase-Konto speichern */
+export function updateDisplayName(name: string): Promise<void> {
+  return updateUserMeta({ display_name: name.trim() }, 'Name konnte nicht gespeichert werden.');
+}
+
+/** Aktueller Zustand (außerhalb von React) */
+export function getSession(): SessionState {
+  return state;
+}
+
+/** Änderungen des Zustands abonnieren (außerhalb von React) */
+export function onSessionChange(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
 }
 
 function subscribe(cb: () => void) {

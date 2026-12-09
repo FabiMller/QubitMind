@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeftRight, Check } from 'lucide-react';
+import { ArrowLeftRight, Check, CircleHelp, Copy, Sparkles } from 'lucide-react';
+import { buildAiPrompt } from '../../utils/aiPrompt';
 import { useRepoQuery, useRepository } from '../../services/repository/RepositoryProvider';
 import type { CardSeparatorPreset, ImportPreset, TermSeparatorPreset } from '../../types/models';
 import {
@@ -16,7 +17,6 @@ import { sidePlainText } from '../../utils/cardText';
 import { folderPath } from '../../utils/folderTree';
 import { Breadcrumbs } from '../../components/ui/Breadcrumbs';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { blockId } from '../../utils/id';
 import { useDebounced } from '../../hooks/useDebounced';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
@@ -51,6 +51,7 @@ export function ImportPage() {
   const [presetLoaded, setPresetLoaded] = useState(false);
   const [importing, setImporting] = useState(false);
   const [done, setDone] = useState<number | null>(null);
+  const [showSyntax, setShowSyntax] = useState(false);
 
   const { data: lib } = useRepoQuery(async (r) => ({ decks: await r.listDecks(), folders: await r.listFolders() }));
   const contextDeck = routeDeckId ? lib?.decks.find((d) => d.id === routeDeckId) : undefined;
@@ -114,8 +115,8 @@ export function ImportPage() {
       await repo.createCards(
         cards.map((c) => ({
           deck_id: targetId,
-          front_blocks: [{ id: blockId(), type: 'text', content: c.front }],
-          back_blocks: [{ id: blockId(), type: 'text', content: c.back }],
+          front_blocks: c.frontBlocks,
+          back_blocks: c.backBlocks,
         })),
       );
       invalidate();
@@ -187,6 +188,7 @@ export function ImportPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Links: Eingabe + Konfiguration */}
         <section className="space-y-5">
+          <AiPromptCard preset={preset} />
           <div className="space-y-4 rounded-2xl border border-line bg-card p-5">
             <SeparatorPicker
               label="Zwischen Begriff und Definition"
@@ -222,14 +224,25 @@ export function ImportPage() {
           </div>
 
           <div>
-            <div className="mb-1.5 flex items-center justify-between">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <span className="text-[0.75rem] font-medium text-muted">Text einfügen</span>
-              {!text && (
-                <button type="button" className="text-[0.75rem] text-muted underline-offset-2 hover:text-ink hover:underline" onClick={() => setText(buildExample(preset))}>
-                  Beispiel einfügen
+              <div className="flex items-center gap-3 text-[0.75rem] text-muted">
+                {!text && (
+                  <button type="button" className="underline-offset-2 hover:text-ink hover:underline" onClick={() => setText(buildExample(preset))}>
+                    Beispiel einfügen
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={cn('inline-flex items-center gap-1 underline-offset-2 hover:text-ink hover:underline', showSyntax && 'text-ink')}
+                  onClick={() => setShowSyntax((v) => !v)}
+                  aria-expanded={showSyntax}
+                >
+                  <CircleHelp size={13} /> Syntax
                 </button>
-              )}
+              </div>
             </div>
+            {showSyntax && <SyntaxHelp />}
             <Textarea
               ref={textareaRef}
               value={text}
@@ -287,6 +300,84 @@ export function ImportPage() {
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+/** Kurzreferenz der Karten-Syntax (Plots, Seitenumbruch) */
+function SyntaxHelp() {
+  const rows: Array<[string, string]> = [
+    ['[plot: x^2]', 'Funktions-Plot'],
+    ['[plot: sin(x), cos(x)]', 'mehrere Funktionen in einem Plot'],
+    ['[plot: x^2 "f", 2*x "f\'"]', 'mit Beschriftung'],
+    ['[plot: e^x; x=-2..2; y=0..8]', 'Bereich festlegen (sonst automatisch)'],
+    ['[plot: x^3; ableitung; gitter=aus]', 'Ableitungen zeigen, Gitter aus'],
+    ['---', 'allein in einer Zeile: neue Slide'],
+    ['$a^2+b^2=c^2$', 'LaTeX-Formel (abgesetzt: $$…$$)'],
+  ];
+  return (
+    <div className="mb-3 rounded-xl border border-line bg-card px-4 py-3 text-[0.75rem]">
+      <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+        {rows.map(([code, what]) => (
+          <div key={code} className="contents">
+            <dt className="break-all font-mono text-ink">{code}</dt>
+            <dd className="text-muted">{what}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2.5 text-muted">
+        Funktionen mit x als Variable: <span className="font-mono">sqrt(x)</span>, <span className="font-mono">exp(x)</span>,{' '}
+        <span className="font-mono">log(x)</span>, <span className="font-mono">abs(x)</span>, <span className="font-mono">pi</span> … Plots und
+        Umbrüche gehen auf Vorder- und Rückseite. Passt eine Seite nicht auf die Karte, wird sie automatisch auf Slides verteilt.
+      </p>
+    </div>
+  );
+}
+
+/** Vordefinierten KI-Prompt kopieren: Text → Karteikarten in genau dieser Syntax */
+function AiPromptCard({ preset }: { preset: ImportPreset }) {
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
+  const [open, setOpen] = useState(false);
+  const prompt = useMemo(() => buildAiPrompt(preset), [preset]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopied('ok');
+    } catch {
+      setCopied('fail');
+      setOpen(true);
+    }
+    window.setTimeout(() => setCopied(null), 2200);
+  };
+
+  return (
+    <div className="rounded-2xl border border-line bg-card p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Sparkles size={18} className="shrink-0 text-accent-fg" />
+        <div className="min-w-0 flex-1">
+          <div className="text-[0.875rem] font-medium">Mit KI erstellen</div>
+          <div className="text-[0.75rem] text-muted">Prompt kopieren, in ChatGPT, Claude o. Ä. einfügen, deinen Text anhängen – das Ergebnis hier einfügen.</div>
+        </div>
+        <div className="flex w-full gap-2 sm:w-auto">
+          <Button size="sm" variant="ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            {open ? 'Ausblenden' : 'Ansehen'}
+          </Button>
+          <Button size="sm" variant="primary" onClick={() => void copy()} className="flex-1 justify-center sm:flex-none">
+            {copied === 'ok' ? <Check size={14} /> : <Copy size={14} />}
+            {copied === 'ok' ? 'Kopiert' : 'Prompt kopieren'}
+          </Button>
+        </div>
+      </div>
+      {copied === 'fail' && <p className="mt-2 text-[0.75rem] text-danger">Kopieren nicht möglich – bitte unten markieren und kopieren.</p>}
+      {open && (
+        <textarea
+          readOnly
+          value={prompt}
+          onFocus={(e) => e.currentTarget.select()}
+          className={cn(inputClass, 'mt-3 h-64 w-full resize-y whitespace-pre-wrap font-mono text-[0.7188rem] leading-relaxed')}
+        />
+      )}
     </div>
   );
 }

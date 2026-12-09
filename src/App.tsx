@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import './services/settings/cloudPrefs';
 import { RepositoryProvider } from './services/repository/RepositoryProvider';
 import { AppLayout } from './components/layout/AppLayout';
 import { DashboardPage } from './pages/flashcards/DashboardPage';

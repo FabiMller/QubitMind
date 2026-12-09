@@ -22,7 +22,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="QubitMind" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!--
+      „black“ statt „black-translucent“: Die Statusleiste der installierten App ist undurchsichtig,
+      der Inhalt beginnt darunter – iOS legt sonst eine Unschärfe über den Inhalt hinter der Uhrzeit.
+    -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <title>QubitMind</title>
   </head>
   <body>

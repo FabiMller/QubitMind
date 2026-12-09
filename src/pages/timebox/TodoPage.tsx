@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { prefChanged } from '../../services/settings/cloudPrefs';
 import { Check, ChevronDown, Flag, X } from 'lucide-react';
 import { useAppBar } from '../../components/layout/AppBarContext';
 import { Button } from '../../components/ui/Button';
@@ -41,6 +42,7 @@ export function TodoPage() {
 
   const setSort = (s: TodoSort) => {
     localStorage.setItem(SORT_KEY, s);
+    prefChanged();
     setSortState(s);
   };
 

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRepoQuery } from '../../services/repository/RepositoryProvider';
 import type { ReviewLog } from '../../types/models';
 import { addDays, dayKey, startOfDay } from '../../utils/date';
@@ -160,6 +160,12 @@ const levelClass = ['bg-ink/[0.06]', 'bg-accent-fg/25', 'bg-accent-fg/45', 'bg-a
 
 function Heatmap({ perDay }: { perDay: Map<string, ReviewLog[]> }) {
   const [hover, setHover] = useState<{ date: Date; count: number } | null>(null);
+  // Schmale Bildschirme: rechts beginnen, damit die letzten Wochen sichtbar sind
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, []);
   const today = startOfDay();
   // Wochen beginnen am Montag
   const weekday = (today.getDay() + 6) % 7;
@@ -179,7 +185,7 @@ function Heatmap({ perDay }: { perDay: Map<string, ReviewLog[]> }) {
 
   return (
     <div className="rounded-2xl border border-line bg-card p-5">
-      <div className="overflow-x-auto scrollbar-thin">
+      <div ref={scrollRef} className="overflow-x-auto scrollbar-thin">
         <div className="inline-grid gap-[0.1875rem]" style={{ gridTemplateColumns: `24px repeat(${WEEKS}, 12px)` }}>
           <span />
           {Array.from({ length: WEEKS }, (_, w) => {

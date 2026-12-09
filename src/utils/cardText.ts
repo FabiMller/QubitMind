@@ -9,6 +9,8 @@ export function blockPlainText(block: CardBlock): string {
       return [block.alt, block.caption].filter(Boolean).join(' ');
     case 'plot':
       return block.config.functions.map((f) => f.label ? `${f.label}: ${f.expression}` : f.expression).join(', ');
+    case 'break':
+      return '';
   }
 }
 

@@ -92,7 +92,13 @@ export interface PlotBlock {
   config: PlotConfig;
 }
 
-export type CardBlock = TextBlock | ImageBlock | PlotBlock;
+/** Manueller Seitenumbruch: alles danach erscheint auf der nächsten Slide der Kartenseite */
+export interface BreakBlock {
+  id: string;
+  type: 'break';
+}
+
+export type CardBlock = TextBlock | ImageBlock | PlotBlock | BreakBlock;
 export type CardBlockType = CardBlock['type'];
 
 export interface Card {

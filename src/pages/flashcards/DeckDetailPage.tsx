@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ChartSpline,
+  ChevronRight,
   FileInput,
   FolderInput,
   Image as ImageIcon,
@@ -25,6 +26,7 @@ import { Menu } from '../../components/ui/Menu';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { CardEditorModal } from '../../components/editor/CardEditorModal';
+import { CardPreviewModal } from '../../components/study/CardPreviewModal';
 import { MathTextRenderer } from '../../components/study/MathTextRenderer';
 import { useLibraryActions } from '../../components/library/LibraryActions';
 import { useAppBar } from '../../components/layout/AppBarContext';
@@ -50,6 +52,8 @@ export function DeckDetailPage() {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Card | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  /** Angesehene Karte (Index in `visible`) */
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
 
   const { data, loading } = useRepoQuery(
     async (r) => {
@@ -64,18 +68,6 @@ export function DeckDetailPage() {
     [deckId],
   );
 
-  // ?card=<id> (aus der Schnellsuche) öffnet direkt den Editor
-  const cardParam = params.get('card');
-  useEffect(() => {
-    if (!cardParam || !data) return;
-    const c = data.cards.find((x) => x.id === cardParam);
-    if (c) {
-      setEditing(c);
-      setEditorOpen(true);
-    }
-    params.delete('card');
-    setParams(params, { replace: true });
-  }, [cardParam, data, params, setParams]);
 
   useAppBar(data?.deck?.title ?? 'Deck', data?.deck?.folder_id ? `/folder/${data.deck.folder_id}` : '/library');
 
@@ -94,6 +86,19 @@ export function DeckDetailPage() {
       .filter((c) => (filter === 'all' || bucket(c) === filter) && (!q || cardPlainText(c).toLowerCase().includes(q)))
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
   }, [data, filter, search]);
+
+  // ?card=<id> (aus der Schnellsuche) zeigt direkt die Karte
+  const cardParam = params.get('card');
+  useEffect(() => {
+    if (!cardParam || !data) return;
+    setFilter('all');
+    setSearch('');
+    const sorted = [...data.cards].sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const i = sorted.findIndex((x) => x.id === cardParam);
+    if (i >= 0) setPreviewIndex(i);
+    params.delete('card');
+    setParams(params, { replace: true });
+  }, [cardParam, data, params, setParams]);
 
   if (loading && !data) return null;
   if (!data?.deck || !stats) {
@@ -150,11 +155,13 @@ export function DeckDetailPage() {
             <Play size={15} className="fill-current" />
             {toStudy > 0 ? `Lernen · ${toStudy}` : 'Für heute erledigt'}
           </Button>
-          <Button size="lg" className="rounded-full" onClick={openNew}>
-            <Plus size={16} /> Karte hinzufügen
+          {/* Smartphone: Hinzufügen · Importieren · Mehr in einer Zeile */}
+          <div className="flex w-full min-w-0 items-center gap-2 sm:contents">
+          <Button size="lg" className="min-w-0 flex-1 justify-center rounded-full px-3 sm:flex-none sm:px-5" onClick={openNew}>
+            <Plus size={16} /> <span className="truncate">Karte<span className="hidden min-[400px]:inline"> hinzufügen</span></span>
           </Button>
-          <Button size="lg" className="rounded-full" onClick={() => navigate(`/deck/${deck.id}/import`)}>
-            <FileInput size={16} /> Importieren
+          <Button size="lg" className="min-w-0 flex-1 justify-center rounded-full px-3 sm:flex-none sm:px-5" onClick={() => navigate(`/deck/${deck.id}/import`)}>
+            <FileInput size={16} /> <span className="truncate">Importieren</span>
           </Button>
           <Menu
             trigger={(p) => (
@@ -168,6 +175,7 @@ export function DeckDetailPage() {
               { label: 'Deck löschen', icon: <Trash2 />, onSelect: () => void actions.deleteDeck(deck), danger: true },
             ]}
           />
+          </div>
         </div>
       </header>
 
@@ -200,7 +208,7 @@ export function DeckDetailPage() {
         </h2>
         {total > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-56">
+            <div className="relative w-full sm:w-56">
               <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Suchen" className="rounded-full pl-9" />
             </div>
@@ -241,10 +249,7 @@ export function DeckDetailPage() {
               key={c.id}
               index={i + 1}
               card={c}
-              onClick={() => {
-                setEditing(c);
-                setEditorOpen(true);
-              }}
+              onClick={() => setPreviewIndex(i)}
             />
           ))}
           {visible.length === 0 && <p className="py-10 text-center text-[0.8438rem] text-muted">Keine Karten gefunden.</p>}
@@ -261,6 +266,17 @@ export function DeckDetailPage() {
         </button>
       )}
 
+      <CardPreviewModal
+        cards={visible}
+        index={previewIndex}
+        onIndexChange={setPreviewIndex}
+        onClose={() => setPreviewIndex(null)}
+        onEdit={(c) => {
+          setPreviewIndex(null);
+          setEditing(c);
+          setEditorOpen(true);
+        }}
+      />
       <CardEditorModal open={editorOpen} onClose={() => setEditorOpen(false)} deckId={deck.id} card={editing} />
     </>
   );
@@ -316,7 +332,7 @@ function CardRow({ card, index, onClick }: { card: Card; index: number; onClick:
         <div className="flex items-start gap-3 text-[0.75rem] text-muted sm:flex-col sm:items-end">
           <span className="tabular-nums">#{index}</span>
           {s.state !== 'new' && <span className="whitespace-nowrap">{relativeDue(s.due_date)}</span>}
-          <Pencil size={14} className="opacity-0 transition-opacity group-hover:opacity-100" />
+          <ChevronRight size={15} className="hidden opacity-0 transition-opacity group-hover:opacity-100 sm:block" />
         </div>
       </button>
     </li>

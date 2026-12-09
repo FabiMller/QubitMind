@@ -1,17 +1,18 @@
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeftRight, ArrowUp, ChartSpline, ImagePlus, Trash2, Type } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, ChartSpline, ImagePlus, SeparatorHorizontal, Trash2, Type } from 'lucide-react';
 import type { CardBlock } from '../../types/models';
 import { cn } from '../../utils/cn';
 import { Button } from '../ui/Button';
 import { TextBlockEditor } from './TextBlockEditor';
 import { ImageBlockEditor } from './ImageBlockEditor';
 import { PlotBlockEditor } from './PlotBlockEditor';
-import { newPlotBlock, newTextBlock } from './blockFactory';
+import { newBreakBlock, newPlotBlock, newTextBlock } from './blockFactory';
 
 const typeLabel: Record<CardBlock['type'], string> = {
   text: 'Text / LaTeX',
   image: 'Bild',
   plot: 'Funktions-Plot',
+  break: 'Seitenumbruch',
 };
 
 interface Props {
@@ -79,7 +80,7 @@ export function SideEditor({
         if (files.length) onImageFiles(files);
       }}
       className={cn(
-        'relative flex min-h-[16.25rem] flex-col rounded-2xl border bg-app/60 p-3.5 transition-colors',
+        'relative flex min-h-[16.25rem] min-w-0 flex-col rounded-2xl border bg-app/60 p-3.5 transition-colors',
         active ? 'border-ink/20' : 'border-line',
         dragOver && 'border-accent-fg bg-accent/15',
       )}
@@ -114,6 +115,13 @@ export function SideEditor({
             )}
             {b.type === 'image' && <ImageBlockEditor block={b} onChange={(nb) => update(idx, nb)} />}
             {b.type === 'plot' && <PlotBlockEditor block={b} onChange={(nb) => update(idx, nb)} />}
+            {b.type === 'break' && (
+              <p className="flex items-center gap-2 text-[0.75rem] text-muted">
+                <span className="h-px flex-1 border-t border-dashed border-ink/25" />
+                Danach geht es auf der nächsten Slide weiter
+                <span className="h-px flex-1 border-t border-dashed border-ink/25" />
+              </p>
+            )}
           </div>
         ))}
 
@@ -135,6 +143,15 @@ export function SideEditor({
         </Button>
         <Button size="sm" variant="ghost" onClick={() => onChange([...blocks, newPlotBlock()])}>
           <ChartSpline size={13} /> Plot
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => onChange([...blocks, newBreakBlock()])}
+          disabled={blocks.length === 0 || blocks[blocks.length - 1].type === 'break'}
+          title="Seitenumbruch: Inhalt danach erscheint auf der nächsten Slide"
+        >
+          <SeparatorHorizontal size={13} /> Umbruch
         </Button>
         <input
           ref={fileRef}

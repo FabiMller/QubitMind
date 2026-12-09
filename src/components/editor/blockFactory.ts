@@ -1,4 +1,4 @@
-import type { CardBlock, PlotBlock, TextBlock } from '../../types/models';
+import type { BreakBlock, CardBlock, PlotBlock, TextBlock } from '../../types/models';
 import { blockId } from '../../utils/id';
 import { PLOT_COLORS } from '../../utils/plotColors';
 
@@ -18,6 +18,22 @@ export function newPlotBlock(): PlotBlock {
       showDerivatives: false,
     },
   };
+}
+
+export function newBreakBlock(): BreakBlock {
+  return { id: blockId(), type: 'break' };
+}
+
+/** Leere Blöcke entfernen; Seitenumbrüche am Anfang/Ende und doppelte Umbrüche fallen weg */
+export function cleanBlocks(blocks: CardBlock[]): CardBlock[] {
+  const out: CardBlock[] = [];
+  for (const b of blocks) {
+    if (isBlockEmpty(b)) continue;
+    if (b.type === 'break' && (out.length === 0 || out[out.length - 1].type === 'break')) continue;
+    out.push(b);
+  }
+  while (out.length && out[out.length - 1].type === 'break') out.pop();
+  return out;
 }
 
 export function isBlockEmpty(b: CardBlock): boolean {

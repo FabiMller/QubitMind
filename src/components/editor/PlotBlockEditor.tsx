@@ -47,8 +47,9 @@ export function PlotBlockEditor({ block, onChange }: { block: PlotBlock; onChang
           const error = f.expression.trim() ? compileFunction(f.expression).error : null;
           return (
             <div key={i}>
-              <div className="flex items-center gap-2">
-                <div className="flex shrink-0 gap-1">
+              {/* Smartphone: Formel + Label oben, Farben darunter · ab sm: alles in einer Zeile */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="order-last flex w-full shrink-0 gap-1.5 pl-0.5 sm:order-first sm:w-auto sm:gap-1 sm:pl-0">
                   {PLOT_COLORS.map((c) => (
                     <button
                       key={c.light}
@@ -56,7 +57,7 @@ export function PlotBlockEditor({ block, onChange }: { block: PlotBlock; onChang
                       title={c.name}
                       onClick={() => setFn(i, { color: c.light })}
                       className={cn(
-                        'h-3.5 w-3.5 rounded-full ring-offset-2 ring-offset-card transition',
+                        'h-5 w-5 rounded-full ring-offset-2 sm:h-3.5 sm:w-3.5 ring-offset-card transition',
                         f.color.toLowerCase() === c.light.toLowerCase() ? 'ring-1 ring-ink/60' : 'opacity-50 hover:opacity-100',
                       )}
                       style={{ background: themedPlotColor(c.light, true) }}
@@ -67,14 +68,14 @@ export function PlotBlockEditor({ block, onChange }: { block: PlotBlock; onChang
                   value={f.expression}
                   onChange={(e) => setFn(i, { expression: e.target.value })}
                   placeholder="f(x) = x^3 - 3x"
-                  className={cn('h-7 flex-1 font-mono text-[0.7812rem]', error && 'border-danger/60')}
+                  className={cn('h-8 min-w-0 flex-1 basis-40 font-mono text-[0.7812rem] sm:h-7', error && 'border-danger/60')}
                   spellCheck={false}
                 />
                 <Input
                   value={f.label ?? ''}
                   onChange={(e) => setFn(i, { label: e.target.value || undefined })}
                   placeholder="Label"
-                  className="h-7 w-20 text-[0.7812rem]"
+                  className="h-8 w-20 text-[0.7812rem] sm:h-7"
                 />
                 <button
                   type="button"
@@ -86,12 +87,12 @@ export function PlotBlockEditor({ block, onChange }: { block: PlotBlock; onChang
                   <Trash2 size={13} />
                 </button>
               </div>
-              {error && <p className="ml-[7.75rem] mt-1 font-mono text-[0.6875rem] text-danger">{error}</p>}
+              {error && <p className="mt-1 sm:ml-[7.75rem] font-mono text-[0.6875rem] text-danger">{error}</p>}
             </div>
           );
         })}
         <Button size="sm" variant="ghost" onClick={addFn} disabled={cfg.functions.length >= 6}>
-          <Plus size={13} /> Funktion
+          <Plus size={13} /> Weitere Funktion in diesem Plot
         </Button>
       </div>
 

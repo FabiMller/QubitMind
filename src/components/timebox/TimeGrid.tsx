@@ -72,6 +72,8 @@ export function TimeGrid({
   onDropTodo,
   todos = [],
   onOpenTodo,
+  splitDay = true,
+  hideDayHeading = false,
   className,
 }: {
   days: Date[];
@@ -85,12 +87,17 @@ export function TimeGrid({
   /** Todos mit Deadline werden im Raster angezeigt (erledigte nicht) */
   todos?: Todo[];
   onOpenTodo?: (t: Todo) => void;
+  /** Tagesansicht zweigeteilt (0–12 | 12–24 Uhr); false = eine durchgehende Spalte (Smartphone) */
+  splitDay?: boolean;
+  /** Kopf mit Wochentag/Datum ausblenden (z. B. wenn darüber eine Wochenleiste steht) */
+  hideDayHeading?: boolean;
   className?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const now = useNow();
   const todayKey = dayKey(now);
-  const split = days.length === 1;
+  const split = days.length === 1 && splitDay;
+  const singleDay = days.length === 1;
 
   const segments: Segment[] = useMemo(
     () =>
@@ -169,7 +176,7 @@ export function TimeGrid({
       )}
 
       {/* Woche: Kopfzeile mit allen Tagen */}
-      {!split && (
+      {!split && !hideDayHeading && (
         <div
           className="grid border-b border-line"
           style={{ gridTemplateColumns: cols }}
@@ -200,11 +207,11 @@ export function TimeGrid({
               key={d.toISOString()}
               className={cn(
                 "flex max-h-24 min-w-0 gap-1 overflow-y-auto scrollbar-thin border-l border-line p-1",
-                split ? "flex-wrap" : "flex-col",
+                singleDay ? "flex-wrap" : "flex-col",
               )}
             >
               {(allDay.get(dayKey(d)) ?? []).map((t) => (
-                <TodoChip key={t.id} todo={t} onOpen={onOpenTodo} className={split ? "max-w-[16rem]" : "w-full"} />
+                <TodoChip key={t.id} todo={t} onOpen={onOpenTodo} className={singleDay ? "max-w-[16rem]" : "w-full"} />
               ))}
             </div>
           ))}
@@ -238,7 +245,7 @@ export function TimeGrid({
                 onDropTodo={onDropTodo}
                 todos={timed.get(dayKey(s.day)) ?? []}
                 onOpenTodo={onOpenTodo}
-                compact={!split}
+                compact={!singleDay}
               />
             );
             // Tag: jede Hälfte hat ihre eigene Zeitleiste; Woche: eine gemeinsame vorne

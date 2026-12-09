@@ -64,9 +64,12 @@ export function LibraryActionsProvider({ children }: { children: ReactNode }) {
       if (!ok) return;
       await repo.deleteFolder(folder.id);
       invalidate();
-      navigate(parent ? `/folder/${parent.id}` : '/');
+      // Nur wenn man gerade im gelöschten Ordner (oder dessen Import) steht: in den übergeordneten Ordner wechseln
+      if (location.pathname === `/folder/${folder.id}` || location.pathname.startsWith(`/folder/${folder.id}/`)) {
+        navigate(parent ? `/folder/${parent.id}` : '/library', { replace: true });
+      }
     },
-    [repo, invalidate, folders, navigate],
+    [repo, invalidate, folders, location.pathname, navigate],
   );
 
   const deleteDeck = useCallback(
@@ -84,7 +87,7 @@ export function LibraryActionsProvider({ children }: { children: ReactNode }) {
       invalidate();
       // Steht man gerade im Deck (oder dessen Import), zum übergeordneten Ordner wechseln
       if (location.pathname.startsWith(`/deck/${deck.id}`)) {
-        navigate(deck.folder_id ? `/folder/${deck.folder_id}` : '/library');
+        navigate(deck.folder_id ? `/folder/${deck.folder_id}` : '/library', { replace: true });
       }
       return true;
     },

@@ -55,7 +55,7 @@ export function compileFunction(input: string): CompiledFunction {
       compiled.evaluate({ x: 0.5 });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (/Undefined symbol|Unknown function/i.test(msg)) throw err;
+      if (/Undefined (symbol|function)|Unknown function/i.test(msg)) throw err;
     }
     let deriv: ((x: number) => number) | null = null;
     let derivTex: string | null = null;

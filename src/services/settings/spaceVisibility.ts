@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { WorkspaceId } from '../../components/layout/WorkspaceSwitcher';
+import { prefChanged } from './cloudPrefs';
 
 /**
- * Welche Spaces im Space-Dropdown erscheinen (App-Einstellung, lokal gespeichert).
+ * Welche Spaces im Space-Dropdown erscheinen (App-Einstellung, lokal + im Konto gespeichert).
  * Standard: alle sichtbar. Mindestens ein Space bleibt immer sichtbar.
  */
 const KEY = 'qubitmind:hidden-spaces';
@@ -38,6 +39,7 @@ export function setSpaceVisible(id: WorkspaceId, visible: boolean) {
   hidden = visible ? hidden.filter((h) => h !== id) : [...new Set([...hidden, id])];
   localStorage.setItem(KEY, JSON.stringify(hidden));
   listeners.forEach((l) => l());
+  prefChanged();
 }
 
 /** Liste der ausgeblendeten Spaces (reaktiv) */

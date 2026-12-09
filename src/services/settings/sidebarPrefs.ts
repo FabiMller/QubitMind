@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { prefChanged } from './cloudPrefs';
 
 /**
  * Einstellung „Sidebar beim Hovern öffnen“ (lokal gespeichert, Standard: aus).
@@ -28,6 +29,7 @@ export function setSidebarHoverExpand(on: boolean) {
   value = on;
   localStorage.setItem(KEY, on ? '1' : '0');
   listeners.forEach((l) => l());
+  prefChanged();
 }
 
 export function useSidebarHoverExpand(): boolean {

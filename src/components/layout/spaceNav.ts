@@ -1,4 +1,4 @@
-import { AlarmClock, CalendarClock, ChartLine, ListTodo, NotebookPen, type LucideIcon } from 'lucide-react';
+import { AlarmClock, CalendarClock, ChartLine, ListTodo, NotebookPen, Repeat, Users, type LucideIcon } from 'lucide-react';
 import { LotusIcon } from '../icons/LotusIcon';
 import type { WorkspaceId } from './WorkspaceSwitcher';
 
@@ -25,6 +25,8 @@ export const SPACE_NAV: Partial<Record<WorkspaceId, SpaceTab[]>> = {
     // Übersicht, Lesen, Erstellen und Bearbeiten gehören alle zum Tab „Journal“
     { to: '/journal', label: 'Journal', icon: NotebookPen, match: (p) => p === '/journal' || p.startsWith('/journal/') },
   ],
+  habits: [{ to: '/habits', label: 'Habits', icon: Repeat, match: (p) => p === '/habits' || p.startsWith('/habits/') }],
+  community: [{ to: '/community', label: 'Social', icon: Users, match: (p) => p === '/community' || p.startsWith('/community/') }],
   mindspace: [
     {
       to: '/mindspace/inner-feeling',

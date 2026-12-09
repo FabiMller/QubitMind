@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { cn } from '../../utils/cn';
+import { useHideOnScroll } from '../../hooks/useHideOnScroll';
 import { Link } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { useAppBar } from '../../components/layout/AppBarContext';
@@ -76,13 +78,16 @@ export function JournalPage() {
             {entries.length === 0 ? 'Noch keine Einträge' : `${entries.length} ${entries.length === 1 ? 'Eintrag' : 'Einträge'}`}
           </p>
         </div>
+        {/* Desktop: Button im Kopf · Smartphone: schwebender Button unten (siehe unten) */}
         <Link
           to="/journal/new"
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-accent px-4 text-[0.875rem] font-medium text-accent-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-accent/90"
+          className="hidden h-10 shrink-0 items-center gap-2 rounded-lg bg-accent md:inline-flex px-4 text-[0.875rem] font-medium text-accent-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)] hover:bg-accent/90"
         >
           <Plus size={17} /> Neuer Eintrag
         </Link>
       </header>
+
+      <MobileNewButton />
 
       {sorted.length === 0 ? (
         <Link
@@ -95,8 +100,28 @@ export function JournalPage() {
           </p>
         </Link>
       ) : (
-        <Masonry entries={sorted} />
+        <div className="pb-24 md:pb-0">
+          <Masonry entries={sorted} />
+        </div>
       )}
     </div>
+  );
+}
+
+/** Smartphone: „Neuer Eintrag“ unten mittig über der Tab-Leiste; gleitet beim Runterscrollen nach unten weg, beim Hochscrollen zurück */
+function MobileNewButton() {
+  const hidden = useHideOnScroll();
+  return (
+    <Link
+      to="/journal/new"
+      aria-hidden={hidden}
+      tabIndex={hidden ? -1 : undefined}
+      className={cn(
+        'fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-30 inline-flex h-12 -translate-x-1/2 items-center gap-2 rounded-full bg-accent pl-5 pr-6 text-[0.9375rem] font-semibold text-accent-ink shadow-[0_8px_24px_-6px_rgba(0,0,0,0.55),0_2px_6px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] motion-reduce:transition-none md:hidden',
+        hidden && 'translate-y-[calc(100%+6.5rem+env(safe-area-inset-bottom))]',
+      )}
+    >
+      <Plus size={19} strokeWidth={2.4} /> Neuer Eintrag
+    </Link>
   );
 }

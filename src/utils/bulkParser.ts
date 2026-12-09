@@ -3,7 +3,8 @@
  * in Karten. Wirft niemals – fehlerhafte Einträge landen in `errors`.
  * Trennzeichen innerhalb von LaTeX ($...$ / $$...$$) werden ignoriert.
  */
-import type { CardSeparatorPreset, ImportPreset, TermSeparatorPreset } from '../types/models';
+import type { CardBlock, CardSeparatorPreset, ImportPreset, TermSeparatorPreset } from '../types/models';
+import { plotRanges, textToBlocks } from './cardSyntax';
 
 export const TERM_SEPARATORS: Record<Exclude<TermSeparatorPreset, 'custom'>, { label: string; value: string; display: string }> = {
   tab: { label: 'Tab', value: '\t', display: '\\t' },
@@ -33,6 +34,9 @@ export interface ParsedCard {
   line: number;
   front: string;
   back: string;
+  /** Seiten als Blöcke (Text, [plot: …], --- Seitenumbruch) – siehe cardSyntax.ts */
+  frontBlocks: CardBlock[];
+  backBlocks: CardBlock[];
   duplicate: boolean;
 }
 
@@ -102,12 +106,18 @@ export function splitCards(source: string, preset: ImportPreset): Chunk[] {
     .filter((c) => c.text.trim().length > 0);
 }
 
-/** Findet das erste Vorkommen von `sep`, das nicht innerhalb von $...$ liegt */
+/** Findet das erste Vorkommen von `sep`, das nicht innerhalb von $...$ oder [plot: …] liegt */
 export function indexOfOutsideMath(text: string, sep: string): number {
   if (!sep) return -1;
+  const plots = plotRanges(text);
   let inMath = false;
   let i = 0;
   while (i < text.length) {
+    const plot = !inMath && plots.find(([a]) => a === i);
+    if (plot) {
+      i = plot[1];
+      continue;
+    }
     const ch = text[i];
     if (ch === '\\' && text[i + 1] === '$') {
       i += 2;
@@ -171,10 +181,18 @@ export function parseBulkText(
       return;
     }
 
+    const f = textToBlocks(front);
+    const b = textToBlocks(back);
+    const syntaxError = f.errors[0] ?? b.errors[0];
+    if (syntaxError) {
+      errors.push({ index, line: chunk.line, raw, reason: syntaxError });
+      return;
+    }
+
     const key = normalizeForCompare(front);
     const duplicate = existingFronts.has(key) || seen.has(key);
     seen.add(key);
-    cards.push({ index, line: chunk.line, front, back, duplicate });
+    cards.push({ index, line: chunk.line, front, back, frontBlocks: f.blocks, backBlocks: b.blocks, duplicate });
   });
 
   const importable = cards.filter((c) => !(preset.skipDuplicates && c.duplicate)).length;

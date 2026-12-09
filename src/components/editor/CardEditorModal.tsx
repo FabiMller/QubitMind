@@ -9,7 +9,7 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/Field';
 import { Kbd, modKey } from '../ui/Kbd';
 import { SideEditor } from './SideEditor';
-import { isBlockEmpty, newTextBlock } from './blockFactory';
+import { cleanBlocks, isBlockEmpty, newTextBlock } from './blockFactory';
 
 type Side = 'front' | 'back';
 
@@ -106,8 +106,8 @@ export function CardEditorModal({ open, onClose, deckId, card, onSaved, onDelete
 
   const save = useCallback(
     async (andNext: boolean) => {
-      const f = front.filter((b) => !isBlockEmpty(b));
-      const b = back.filter((x) => !isBlockEmpty(x));
+      const f = cleanBlocks(front);
+      const b = cleanBlocks(back);
       if (f.length === 0) {
         setError('Die Vorderseite braucht mindestens einen Block.');
         return;

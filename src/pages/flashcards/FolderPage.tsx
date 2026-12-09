@@ -53,14 +53,15 @@ export function FolderPage() {
         title={folder.name}
         description={`${decks} ${decks === 1 ? 'Deck' : 'Decks'}${folders ? ` · ${folders} Unterordner` : ''}`}
         actions={
-          <>
-            <Button onClick={() => actions.newFolder(folder.id)}>
-              <FolderPlus size={15} /> Unterordner
+          // Smartphone: eine Zeile – „Neues Deck“ breit vorn, die anderen als Symbole
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <Button onClick={() => actions.newFolder(folder.id)} aria-label="Unterordner" title="Unterordner">
+              <FolderPlus size={15} /> <span className="hidden sm:inline">Unterordner</span>
             </Button>
-            <Button onClick={() => navigate(`/folder/${folder.id}/import`)}>
-              <FileInput size={15} /> Importieren
+            <Button onClick={() => navigate(`/folder/${folder.id}/import`)} aria-label="Importieren" title="Importieren">
+              <FileInput size={15} /> <span className="hidden sm:inline">Importieren</span>
             </Button>
-            <Button variant="primary" onClick={() => actions.newDeck(folder.id)}>
+            <Button variant="primary" className="order-first flex-1 justify-center sm:order-none sm:flex-none" onClick={() => actions.newDeck(folder.id)}>
               <Plus size={15} /> Neues Deck
             </Button>
             <Menu
@@ -75,7 +76,7 @@ export function FolderPage() {
                 { label: 'Ordner löschen', icon: <Trash2 />, onSelect: () => actions.deleteFolder(folder), danger: true },
               ]}
             />
-          </>
+          </div>
         }
       />
 

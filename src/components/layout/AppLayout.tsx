@@ -58,15 +58,15 @@ function Shell() {
   // Breit = ausgeklappt oder per Hover geöffnet; die Breite gleitet (Hero-Übergang in Sidebar)
   const sidebarWide = !collapsed || peeking;
   const location = useLocation();
-  const { title, back } = useAppBarConfig();
+  const { back } = useAppBarConfig();
   const wide = location.pathname.endsWith('/import');
   // Volle Höhe: Inhalt füllt das Fenster bis unten, mit gleichem Abstand unten wie seitlich (z. B. TimeBox-Kalender im TimeSpace)
   const bleed = location.pathname === '/timebox';
   const workspace = useWorkspace();
   const { displayName } = useProfile();
-  // Mobile Tab-Leiste: StudySpace fest, andere Spaces aus spaceNav.ts (ab 2 Tabs)
+  // Mobile Tab-Leiste: StudySpace fest, andere Spaces aus spaceNav.ts (auch mit nur einem Tab)
   const tabs = workspace === 'flashcards' ? TABS : SPACE_NAV[workspace] ?? [];
-  const showTabs = tabs.length > 1;
+  const showTabs = tabs.length > 0;
 
   useKeydown((e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -126,14 +126,10 @@ function Shell() {
                 <Logo size={28} />
               </Link>
             )}
-            {back || title ? (
-              <h1 className="min-w-0 flex-1 truncate px-1 text-[1.0625rem] font-semibold tracking-[-0.01em]">{title}</h1>
-            ) : (
-              // Startseiten der Bereiche: Bereichs-Umschalter statt Titel
-              <div className="min-w-0 flex-1">
-                <WorkspaceSwitcher />
-              </div>
-            )}
+            {/* Space-Umschalter immer sichtbar; Seitentitel stehen in der Seite selbst */}
+            <div className="min-w-0 flex-1">
+              <WorkspaceSwitcher />
+            </div>
             <button
               type="button"
               onClick={() => setSearchOpen(true)}

@@ -1,7 +1,25 @@
+import { useState } from 'react';
+import { useAvatarUrl } from '../../services/account/avatar';
 import { cn } from '../../utils/cn';
 
-/** Runder Avatar mit Initialen (bis Profilbilder existieren) */
+/** Runder Avatar: Profilbild des Kontos, sonst Initialen */
 export function Avatar({ name, size = 32, className }: { name: string; size?: number; className?: string }) {
+  const url = useAvatarUrl();
+  // Bild defekt oder nicht ladbar → Initialen
+  const [broken, setBroken] = useState<string | null>(null);
+  if (url && broken !== url) {
+    return (
+      <img
+        src={url}
+        alt=""
+        aria-hidden
+        draggable={false}
+        onError={() => setBroken(url)}
+        className={cn('shrink-0 rounded-full object-cover', className)}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   const initials =
     name
       .trim()

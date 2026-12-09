@@ -1,6 +1,6 @@
 import { AlertTriangle, Copy } from 'lucide-react';
 import type { ParseError, ParsedCard } from '../../utils/bulkParser';
-import { MathTextRenderer } from '../study/MathTextRenderer';
+import { CardSideRenderer } from '../study/CardSideRenderer';
 import { cn } from '../../utils/cn';
 
 type Row = { kind: 'card'; card: ParsedCard } | { kind: 'error'; error: ParseError };
@@ -36,16 +36,16 @@ export function ImportPreview({
           <li
             key={`c${row.card.index}`}
             className={cn(
-              'grid grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)] gap-3 rounded-xl border border-line bg-card px-4 py-3 text-[0.8438rem]',
+              'grid grid-cols-[28px_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-xl sm:grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)] border border-line bg-card px-4 py-3 text-[0.8438rem]',
               row.card.duplicate && skipDuplicates && 'opacity-45',
             )}
           >
             <span className="pt-0.5 font-mono text-[0.6875rem] tabular-nums text-muted">{row.card.index}</span>
             <div className="min-w-0 break-words [&_.card-content]:text-[0.8438rem]">
-              <MathTextRenderer text={row.card.front} />
+              <CardSideRenderer blocks={row.card.frontBlocks} compact plotHeight={150} />
             </div>
-            <div className="min-w-0 break-words border-l border-line pl-3 text-ink/80 [&_.card-content]:text-[0.8438rem]">
-              <MathTextRenderer text={row.card.back} />
+            <div className="col-start-2 min-w-0 break-words border-t border-line pt-2 text-ink/80 sm:col-start-3 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0 [&_.card-content]:text-[0.8438rem]">
+              <CardSideRenderer blocks={row.card.backBlocks} compact plotHeight={150} />
               {row.card.duplicate && (
                 <span className="mt-1 inline-flex items-center gap-1 text-[0.7188rem] text-muted">
                   <Copy size={11} /> Duplikat{skipDuplicates ? ' – wird übersprungen' : ''}

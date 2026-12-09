@@ -1,9 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Cloud, LogOut, RefreshCw, Smartphone } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Camera, Cloud, LogOut, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
 import { syncNow, useSyncStatus } from '../../services/sync/syncEngine';
 import { cn } from '../../utils/cn';
 import { useNavigate } from 'react-router-dom';
-import { signOut } from '../../services/account/session';
+import { signOut, useSession } from '../../services/account/session';
+import { removeAvatar, setAvatar } from '../../services/account/avatar';
+import { Menu } from '../../components/ui/Menu';
 import { Modal } from '../../components/ui/Modal';
 import { useProfile } from '../../services/account/useProfile';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -74,7 +76,7 @@ function AccountSection() {
     <Section title="Profil">
       <div className="rounded-2xl border border-line bg-card p-5">
         <div className="mb-5 flex items-center gap-4">
-          <Avatar name={name || displayName} size={52} />
+          <AvatarPicker name={name || displayName} />
           <div className="min-w-0">
             <div className="truncate text-[1rem] font-semibold">{name.trim() || displayName}</div>
             <div className="flex items-center gap-1.5 text-[0.8125rem] text-muted">
@@ -110,6 +112,70 @@ function AccountSection() {
         <SyncRow />
       </div>
     </Section>
+  );
+}
+
+/** Profilbild ändern: Tippen auf den Avatar → Bild wählen bzw. entfernen */
+function AvatarPicker({ name }: { name: string }) {
+  const { avatarId } = useSession();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (task: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await task();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pick = () => fileRef.current?.click();
+  const badge = (
+    <span className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-card bg-ink text-app">
+      <Camera size={12} />
+    </span>
+  );
+
+  return (
+    <div className="relative shrink-0">
+      {avatarId ? (
+        <Menu
+          align="left"
+          trigger={(p) => (
+            <button {...p} type="button" className="relative block rounded-full" aria-label="Profilbild ändern" disabled={busy}>
+              <Avatar name={name} size={60} className={cn(busy && 'opacity-50')} />
+              {badge}
+            </button>
+          )}
+          items={[
+            { label: 'Neues Bild wählen', icon: <Camera />, onSelect: pick },
+            { label: 'Bild entfernen', icon: <Trash2 />, danger: true, onSelect: () => void run(removeAvatar) },
+          ]}
+        />
+      ) : (
+        <button type="button" onClick={pick} className="relative block rounded-full" aria-label="Profilbild hinzufügen" disabled={busy}>
+          <Avatar name={name} size={60} className={cn(busy && 'opacity-50')} />
+          {badge}
+        </button>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void run(() => setAvatar(file));
+        }}
+      />
+      {error && <p className="absolute left-0 top-full mt-1 w-56 text-[0.75rem] text-danger">{error}</p>}
+    </div>
   );
 }
 

@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { prefChanged } from '../../services/settings/cloudPrefs';
 import { Link } from 'react-router-dom';
 import { ArrowDownRight, ArrowRight, ArrowUpRight, X } from 'lucide-react';
 import { useAppBar } from '../../components/layout/AppBarContext';
@@ -25,6 +26,7 @@ export function MoodStatsPage() {
   const [range, setRangeState] = useState<Range>(() => (localStorage.getItem(RANGE_KEY) as Range | null) ?? '30');
   const setRange = (r: Range) => {
     localStorage.setItem(RANGE_KEY, r);
+    prefChanged();
     setRangeState(r);
   };
 

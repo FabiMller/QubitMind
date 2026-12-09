@@ -7,7 +7,7 @@ import { previewIntervals, schedule } from '../../utils/sm2';
 import { endOfDay, startOfDay } from '../../utils/date';
 import { todayCounts } from '../../utils/deckStats';
 import { useKeydown, isTypingTarget } from '../../hooks/useHotkey';
-import { CardSideRenderer } from '../../components/study/CardSideRenderer';
+import { PagedCardSide } from '../../components/study/PagedCardSide';
 import { CardEditorModal } from '../../components/editor/CardEditorModal';
 import { Button } from '../../components/ui/Button';
 import { Kbd } from '../../components/ui/Kbd';
@@ -314,7 +314,7 @@ export function StudySessionPage() {
                 flip();
               }}
               className={cn(
-                'relative grid cursor-pointer transition-transform duration-500 [transform-style:preserve-3d] [transition-timing-function:cubic-bezier(0.3,0.7,0.2,1)]',
+                'relative grid cursor-pointer grid-cols-[minmax(0,1fr)] transition-transform duration-500 [transform-style:preserve-3d] [transition-timing-function:cubic-bezier(0.3,0.7,0.2,1)]',
                 revealed && '[transform:rotateY(180deg)]',
               )}
             >
@@ -462,7 +462,8 @@ function CardFace({
     <div
       aria-hidden={hidden}
       className={cn(
-        'flex min-h-[min(23.75rem,55dvh)] flex-col rounded-3xl border border-line bg-card px-5 pb-8 pt-4 sm:px-8 sm:pb-10 sm:pt-5 shadow-[0_2px_4px_rgba(0,0,0,0.03),0_24px_48px_-24px_rgba(0,0,0,0.18)] [backface-visibility:hidden] [grid-area:1/1] sm:px-14',
+        // Feste Höhe: Was nicht passt, wird auf Slides verteilt (PagedCardSide)
+        'flex h-[clamp(17rem,calc(100dvh-20rem),34rem)] flex-col rounded-3xl border border-line bg-card px-5 pb-5 pt-4 sm:px-8 sm:pb-6 sm:pt-5 shadow-[0_2px_4px_rgba(0,0,0,0.03),0_24px_48px_-24px_rgba(0,0,0,0.18)] [backface-visibility:hidden] [grid-area:1/1] sm:px-14',
         back && '[transform:rotateY(180deg)]',
         hidden && 'pointer-events-none',
       )}
@@ -478,16 +479,14 @@ function CardFace({
           <Pencil size={12} /> Bearbeiten
         </button>
       </div>
-      <div
+      <PagedCardSide
+        blocks={blocks}
+        centered={centered}
         className={cn(
-          'flex flex-1 flex-col justify-center [&_.card-content]:text-[1.0625rem] sm:[&_.card-content]:text-[1.1875rem]',
-          centered && 'items-center text-center [&_.card-content]:text-[1.375rem] sm:[&_.card-content]:text-[1.625rem] [&_.card-content]:font-medium [&_.card-content]:tracking-[-0.01em]',
+          '[&_.card-content]:text-[1.0625rem] sm:[&_.card-content]:text-[1.1875rem]',
+          centered && '[&_.card-content]:text-[1.375rem] sm:[&_.card-content]:text-[1.625rem] [&_.card-content]:font-medium [&_.card-content]:tracking-[-0.01em]',
         )}
-      >
-        <div className="w-full">
-          <CardSideRenderer blocks={blocks} />
-        </div>
-      </div>
+      />
     </div>
   );
 }
