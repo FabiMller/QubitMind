@@ -1,0 +1,182 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Farbvariablen: siehe src/theme/colors.css */
+
+  /*
+   * UI-Skalierung: Schrift, Abstände (rem) und Icons wachsen gemeinsam.
+   * Standard 1 = normale Größe (16px). Zum Vergrößern z. B. 1.1 setzen.
+   */
+  html {
+    @apply bg-app text-ink antialiased;
+    --ui-scale: 1;
+    font-size: calc(16px * var(--ui-scale));
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  /* Icons (lucide) und Logo haben feste Pixelgrößen – mitskalieren */
+  svg.lucide,
+  svg.ui-scale {
+    zoom: var(--ui-scale);
+  }
+  body {
+    @apply min-h-[100dvh] font-sans text-[0.9375rem];
+    overscroll-behavior-y: none;
+  }
+  button,
+  a,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+  /* iOS zoomt bei Eingabefeldern < 16px – auf Touch-Geräten verhindern */
+  @media (hover: none) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-brand) 45%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand-text);
+    outline-offset: 2px;
+  }
+  input,
+  textarea,
+  select {
+    @apply bg-card text-ink;
+  }
+}
+
+@layer components {
+  .card-content {
+    @apply text-[1.0625rem] leading-[1.6];
+  }
+  .card-content p + p {
+    @apply mt-3;
+  }
+  .card-content ul,
+  .card-content ol {
+    @apply my-2 pl-6;
+  }
+  .card-content ul {
+    @apply list-disc;
+  }
+  .card-content ol {
+    @apply list-decimal;
+  }
+  .card-content code {
+    @apply rounded border border-line bg-app px-1 py-px font-mono text-[0.85em];
+  }
+  .card-content h1,
+  .card-content h2,
+  .card-content h3 {
+    @apply mb-2 font-semibold tracking-tight;
+  }
+  .card-content h1 {
+    @apply text-[1.35em];
+  }
+  .card-content h2 {
+    @apply text-[1.2em];
+  }
+  .card-content .katex-display {
+    @apply my-3 overflow-x-auto overflow-y-hidden py-1;
+  }
+  .card-content .katex {
+    font-size: 1.08em;
+  }
+  .math-error {
+    @apply rounded bg-danger/10 px-1 font-mono text-[0.85em] text-danger;
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* InnerFeeling-Slider (MindSpace): Farbverlauf-Spur, Regler in der Gefühlsfarbe */
+@layer components {
+  /*
+   * Das Leuchten des Reglers ist ein eigenes Element (.feeling-slider-glow) hinter dem Slider:
+   * Browser schneiden Schatten am Regler eines Range-Inputs ab – daher kein box-shadow am Regler.
+   */
+  /* --thumb-size / --track-h setzt die Seite (größer am Desktop); hier nur Rückfallwerte */
+  .feeling-slider-wrap {
+    position: relative;
+    height: var(--thumb-size);
+  }
+  .feeling-slider-glow {
+    position: absolute;
+    top: 50%;
+    width: calc(var(--thumb-size, 1.75rem) + 2px);
+    height: calc(var(--thumb-size, 1.75rem) + 2px);
+    border-radius: 999px;
+    background: var(--thumb);
+    box-shadow: 0 0 18px var(--thumb);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .feeling-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    display: block;
+    width: 100%;
+    height: var(--thumb-size);
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .feeling-slider:focus-visible {
+    outline: none;
+  }
+  .feeling-slider::-webkit-slider-runnable-track {
+    height: var(--track-h, 0.375rem);
+    border-radius: 999px;
+    background: var(--track);
+    opacity: 0.85;
+  }
+  .feeling-slider::-moz-range-track {
+    height: var(--track-h, 0.375rem);
+    border-radius: 999px;
+    background: var(--track);
+    opacity: 0.85;
+  }
+  .feeling-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    box-sizing: border-box;
+    margin-top: calc((var(--track-h, 0.375rem) - var(--thumb-size)) / 2);
+    width: var(--thumb-size);
+    height: var(--thumb-size);
+    border-radius: 999px;
+    background: var(--thumb);
+    border: 3px solid var(--color-bg);
+  }
+  .feeling-slider::-moz-range-thumb {
+    box-sizing: border-box;
+    width: var(--thumb-size);
+    height: var(--thumb-size);
+    border-radius: 999px;
+    background: var(--thumb);
+    border: 3px solid var(--color-bg);
+  }
+  .feeling-slider-wrap:has(.feeling-slider:focus-visible) .feeling-slider-glow {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--thumb) 35%, transparent), 0 0 18px var(--thumb);
+  }
+}

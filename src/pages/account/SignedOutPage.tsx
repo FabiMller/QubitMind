@@ -1,0 +1,89 @@
+import { useState, type FormEvent } from 'react';
+import { LogIn } from 'lucide-react';
+import { Logo } from '../../components/layout/Logo';
+import { Button } from '../../components/ui/Button';
+import { Field, Input } from '../../components/ui/Field';
+import { signIn } from '../../services/account/session';
+import { isSupabaseConfigured } from '../../services/supabase/client';
+
+/**
+ * Anmeldeseite – wird statt der App angezeigt, solange man abgemeldet ist.
+ * Mit Supabase: E-Mail + Passwort. Keine Registrierung: Konten legt der Admin im Supabase-Dashboard an.
+ * Ohne Supabase (lokaler Modus): nur ein Button „Anmelden“.
+ */
+export function SignedOutPage() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await signIn(email, password);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="flex min-h-[100dvh] items-center justify-center px-6">
+      <div className="w-full max-w-sm">
+        <div className="text-center">
+          <Logo size={48} className="mx-auto mb-5 text-ink" />
+          <h1 className="text-[1.5rem] font-semibold tracking-[-0.02em]">Bei QubitMind anmelden</h1>
+          <p className="mt-2 text-[0.875rem] text-muted">
+            {isSupabaseConfigured
+              ? 'Melde dich mit deinem Konto an.'
+              : 'Lokaler Modus: Deine Daten bleiben in diesem Browser gespeichert.'}
+          </p>
+        </div>
+
+        <form onSubmit={onSubmit} className="mt-6 space-y-4">
+          {isSupabaseConfigured && (
+            <>
+              <Field label="E-Mail">
+                <Input
+                  type="email"
+                  autoComplete="username"
+                  required
+                  autoFocus
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-10"
+                />
+              </Field>
+              <Field label="Passwort">
+                <Input
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-10"
+                />
+              </Field>
+            </>
+          )}
+
+          {error && (
+            <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-[0.8125rem] text-danger">
+              {error}
+            </p>
+          )}
+
+          <Button type="submit" variant="primary" size="lg" className="w-full justify-center" disabled={busy}>
+            <LogIn size={16} /> {busy ? 'Anmelden …' : 'Anmelden'}
+          </Button>
+        </form>
+
+        {isSupabaseConfigured && (
+          <p className="mt-6 text-center text-[0.75rem] text-muted">Noch kein Konto? Zugänge werden nur auf Einladung vergeben.</p>
+        )}
+      </div>
+    </main>
+  );
+}

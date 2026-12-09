@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de" class="dark" style="color-scheme: dark; background: #111113">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      Favicon (transparent). ?v=… erzwingt das Neuladen, wenn sich das Logo ändert –
+      bei einem neuen Logo die Nummer einfach erhöhen.
+      Reihenfolge: PNG-Fallbacks (hell/dunkle Tab-Leiste) zuerst, SVG zuletzt –
+      Chrome/Edge/Firefox nehmen das SVG, Safari die PNGs.
+    -->
+    <link rel="icon" href="/favicon.ico?v=5" sizes="48x48" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=5" media="(prefers-color-scheme: light)" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/assets/favicon-96.png?v=5" media="(prefers-color-scheme: light)" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-dark-32.png?v=5" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/assets/favicon-dark-96.png?v=5" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/favicon.svg?v=5" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#19191C" />
+    <link rel="manifest" href="/manifest.webmanifest?v=6" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=5" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="QubitMind" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>QubitMind</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

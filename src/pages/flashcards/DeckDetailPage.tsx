@@ -1,0 +1,324 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  ChartSpline,
+  FileInput,
+  FolderInput,
+  Image as ImageIcon,
+  MoreHorizontal,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { useRepoQuery, useRepository } from '../../services/repository/RepositoryProvider';
+import type { Card } from '../../types/models';
+import { computeDeckStats } from '../../utils/deckStats';
+import { cardPlainText, sideKinds, sidePlainText } from '../../utils/cardText';
+import { relativeDue, startOfDay } from '../../utils/date';
+import { folderPath } from '../../utils/folderTree';
+import { Breadcrumbs } from '../../components/ui/Breadcrumbs';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Field';
+import { Menu } from '../../components/ui/Menu';
+import { SegmentedControl } from '../../components/ui/SegmentedControl';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { CardEditorModal } from '../../components/editor/CardEditorModal';
+import { MathTextRenderer } from '../../components/study/MathTextRenderer';
+import { useLibraryActions } from '../../components/library/LibraryActions';
+import { useAppBar } from '../../components/layout/AppBarContext';
+import { IconPicker } from '../../components/icons/IconPicker';
+import { cn } from '../../utils/cn';
+
+type Filter = 'all' | 'new' | 'learning' | 'mastered';
+
+function bucket(c: Card): Exclude<Filter, 'all'> {
+  const s = c.srs_state;
+  if (s.state === 'new') return 'new';
+  if (s.state === 'review' && s.interval_days >= 21) return 'mastered';
+  return 'learning';
+}
+
+export function DeckDetailPage() {
+  const { deckId = '' } = useParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const { repo, invalidate } = useRepository();
+  const actions = useLibraryActions();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState<Card | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+
+  const { data, loading } = useRepoQuery(
+    async (r) => {
+      const [deck, cards, logs, folders] = await Promise.all([
+        r.getDeck(deckId),
+        r.listCards(deckId),
+        r.listReviewLogs({ since: startOfDay(), deckId }),
+        r.listFolders(),
+      ]);
+      return { deck, cards, logs, folders };
+    },
+    [deckId],
+  );
+
+  // ?card=<id> (aus der Schnellsuche) öffnet direkt den Editor
+  const cardParam = params.get('card');
+  useEffect(() => {
+    if (!cardParam || !data) return;
+    const c = data.cards.find((x) => x.id === cardParam);
+    if (c) {
+      setEditing(c);
+      setEditorOpen(true);
+    }
+    params.delete('card');
+    setParams(params, { replace: true });
+  }, [cardParam, data, params, setParams]);
+
+  useAppBar(data?.deck?.title ?? 'Deck', data?.deck?.folder_id ? `/folder/${data.deck.folder_id}` : '/library');
+
+  const stats = useMemo(() => (data?.deck ? computeDeckStats(data.deck, data.cards, data.logs) : null), [data]);
+
+  const buckets = useMemo(() => {
+    const b = { new: 0, learning: 0, mastered: 0 };
+    for (const c of data?.cards ?? []) b[bucket(c)]++;
+    return b;
+  }, [data]);
+
+  const visible = useMemo(() => {
+    if (!data) return [];
+    const q = search.trim().toLowerCase();
+    return data.cards
+      .filter((c) => (filter === 'all' || bucket(c) === filter) && (!q || cardPlainText(c).toLowerCase().includes(q)))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  }, [data, filter, search]);
+
+  if (loading && !data) return null;
+  if (!data?.deck || !stats) {
+    return (
+      <EmptyState title="Deck nicht gefunden" action={<Button onClick={() => navigate('/flashcards')}>Zu den Karteikarten</Button>}>
+        Dieses Deck existiert nicht (mehr).
+      </EmptyState>
+    );
+  }
+  const { deck } = data;
+  const due = stats.reviewDue + stats.learningDue;
+  const toStudy = due + stats.newAvailable;
+  const total = data.cards.length;
+
+  const openNew = () => {
+    setEditing(null);
+    setEditorOpen(true);
+  };
+
+  return (
+    <>
+      <div className="mb-4 hidden md:block">
+        <Breadcrumbs path={folderPath(data.folders, deck.folder_id)} />
+      </div>
+
+      <header className="mb-8">
+        <IconPicker
+          className="mb-3"
+          size="lg"
+          value={deck.icon}
+          fallback="deck"
+          onChange={async (icon) => {
+            await repo.updateDeck(deck.id, { icon });
+            invalidate();
+          }}
+        />
+        <h1 className="text-[1.875rem] font-semibold leading-tight tracking-[-0.025em]">{deck.title}</h1>
+        {deck.description && <p className="mt-1.5 max-w-2xl text-[0.9062rem] text-muted">{deck.description}</p>}
+        <div className="mt-2 flex flex-wrap gap-x-3 text-[0.8125rem] text-muted">
+          <span>{total} Karten</span>
+          {deck.tags.map((t) => (
+            <span key={t}>#{t}</span>
+          ))}
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full justify-center rounded-full px-6 sm:w-auto"
+            disabled={toStudy === 0}
+            onClick={() => navigate(`/deck/${deck.id}/study`)}
+          >
+            <Play size={15} className="fill-current" />
+            {toStudy > 0 ? `Lernen · ${toStudy}` : 'Für heute erledigt'}
+          </Button>
+          <Button size="lg" className="rounded-full" onClick={openNew}>
+            <Plus size={16} /> Karte hinzufügen
+          </Button>
+          <Button size="lg" className="rounded-full" onClick={() => navigate(`/deck/${deck.id}/import`)}>
+            <FileInput size={16} /> Importieren
+          </Button>
+          <Menu
+            trigger={(p) => (
+              <Button {...p} variant="ghost" size="icon" className="h-11 w-11 rounded-full" aria-label="Weitere Aktionen">
+                <MoreHorizontal size={18} />
+              </Button>
+            )}
+            items={[
+              { label: 'Deck bearbeiten', icon: <Pencil />, onSelect: () => actions.editDeck(deck) },
+              { label: 'Verschieben', icon: <FolderInput />, onSelect: () => actions.move({ kind: 'deck', id: deck.id }) },
+              { label: 'Deck löschen', icon: <Trash2 />, onSelect: () => void actions.deleteDeck(deck), danger: true },
+            ]}
+          />
+        </div>
+      </header>
+
+      {/* Fortschritt */}
+      {total > 0 && (
+        <section className="mb-10 rounded-2xl border border-line bg-card p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-[0.9375rem] font-semibold">Dein Fortschritt</h2>
+            <span className="text-[0.8125rem] text-muted">
+              Heute: {due} fällig · {stats.newAvailable} neu
+            </span>
+          </div>
+          <div className="flex h-2.5 gap-1 overflow-hidden rounded-full">
+            {buckets.mastered > 0 && <div className="rounded-full bg-accent-fg" style={{ flexGrow: buckets.mastered }} />}
+            {buckets.learning > 0 && <div className="rounded-full bg-accent-fg/35" style={{ flexGrow: buckets.learning }} />}
+            {buckets.new > 0 && <div className="rounded-full bg-ink/10" style={{ flexGrow: buckets.new }} />}
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-3">
+            <Bucket label="Beherrscht" value={buckets.mastered} dot="bg-accent-fg" />
+            <Bucket label="Am Lernen" value={buckets.learning} dot="bg-accent-fg/35" />
+            <Bucket label="Noch nicht gelernt" value={buckets.new} dot="bg-ink/15" />
+          </div>
+        </section>
+      )}
+
+      {/* Karten */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-[1.0625rem] font-semibold tracking-[-0.015em]">
+          Karten <span className="font-normal text-muted">({total})</span>
+        </h2>
+        {total > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-56">
+              <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Suchen" className="rounded-full pl-9" />
+            </div>
+            <SegmentedControl<Filter>
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: 'Alle' },
+                { value: 'new', label: 'Neu' },
+                { value: 'learning', label: 'Lernen' },
+                { value: 'mastered', label: 'Beherrscht' },
+              ]}
+            />
+          </div>
+        )}
+      </div>
+
+      {total === 0 ? (
+        <EmptyState
+          title="Noch keine Karten"
+          action={
+            <>
+              <Button onClick={() => navigate(`/deck/${deck.id}/import`)}>
+                <FileInput size={14} /> Text importieren
+              </Button>
+              <Button variant="primary" onClick={openNew}>
+                <Plus size={14} /> Erste Karte
+              </Button>
+            </>
+          }
+        >
+          Füge Karten per Copy & Paste aus Excel, Quizlet oder Notizen hinzu – oder erstelle Karten mit Bildern, Formeln und Plots.
+        </EmptyState>
+      ) : (
+        <ul className="space-y-2.5">
+          {visible.map((c, i) => (
+            <CardRow
+              key={c.id}
+              index={i + 1}
+              card={c}
+              onClick={() => {
+                setEditing(c);
+                setEditorOpen(true);
+              }}
+            />
+          ))}
+          {visible.length === 0 && <p className="py-10 text-center text-[0.8438rem] text-muted">Keine Karten gefunden.</p>}
+        </ul>
+      )}
+
+      {total > 0 && (
+        <button
+          type="button"
+          onClick={openNew}
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-line py-4 text-[0.875rem] text-muted transition-colors hover:border-accent-fg/50 hover:text-accent-fg"
+        >
+          <Plus size={16} /> Karte hinzufügen
+        </button>
+      )}
+
+      <CardEditorModal open={editorOpen} onClose={() => setEditorOpen(false)} deckId={deck.id} card={editing} />
+    </>
+  );
+}
+
+function Bucket({ label, value, dot }: { label: string; value: number; dot: string }) {
+  return (
+    <div>
+      <div className="flex items-center gap-2 text-[0.7812rem] text-muted">
+        <span className={cn('h-2 w-2 rounded-full', dot)} />
+        {label}
+      </div>
+      <div className="mt-0.5 text-[1.375rem] font-semibold tabular-nums tracking-[-0.02em]">{value}</div>
+    </div>
+  );
+}
+
+function CardRow({ card, index, onClick }: { card: Card; index: number; onClick: () => void }) {
+  const kinds = new Set([...sideKinds(card.front_blocks), ...sideKinds(card.back_blocks)]);
+  const frontText = sidePlainText(card.front_blocks.filter((b) => b.type === 'text'));
+  const backText = sidePlainText(card.back_blocks.filter((b) => b.type === 'text'));
+  const s = card.srs_state;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        className="group grid w-full gap-x-6 gap-y-2 rounded-2xl border border-line bg-card px-5 py-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-ink/15 sm:grid-cols-[minmax(0,1fr)_1px_minmax(0,1.3fr)_auto]"
+      >
+        <div className="min-w-0 text-[0.9062rem] font-medium leading-relaxed">
+          {frontText ? <MathTextRenderer text={frontText} inline /> : <span className="italic text-muted">Medien-Karte</span>}
+        </div>
+        <div className="hidden bg-line sm:block" />
+        <div className="min-w-0 text-[0.875rem] leading-relaxed text-ink/75">
+          <div className="line-clamp-3 whitespace-pre-line">
+            {backText ? <MathTextRenderer text={backText} inline /> : null}
+          </div>
+          {(kinds.has('plot') || kinds.has('image')) && (
+            <div className="mt-1.5 flex gap-3 text-[0.75rem] text-muted">
+              {kinds.has('plot') && (
+                <span className="inline-flex items-center gap-1">
+                  <ChartSpline size={13} /> Plot
+                </span>
+              )}
+              {kinds.has('image') && (
+                <span className="inline-flex items-center gap-1">
+                  <ImageIcon size={13} /> Bild
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="flex items-start gap-3 text-[0.75rem] text-muted sm:flex-col sm:items-end">
+          <span className="tabular-nums">#{index}</span>
+          {s.state !== 'new' && <span className="whitespace-nowrap">{relativeDue(s.due_date)}</span>}
+          <Pencil size={14} className="opacity-0 transition-opacity group-hover:opacity-100" />
+        </div>
+      </button>
+    </li>
+  );
+}

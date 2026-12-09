@@ -1,0 +1,14 @@
+node_modules
+dist
+.DS_Store
+*.log
+
+# Zugangsdaten – nie einchecken (nur die Vorlage .env.example)
+.env
+.env.*
+!.env.example
+*.local
+
+# Private Notizen
+Prompt.json
+ProjectOverview.md

@@ -1,0 +1,32 @@
+/*
+ * ╔══════════════════════════════════════════════════════════════════╗
+ * ║  QubitMind – Farben (nur Dark Theme)                              ║
+ * ║  Alle Farben der App werden hier zentral als Variablen definiert. ║
+ * ║  Werte einfach als Hex-Code ändern – Tailwind übernimmt sie       ║
+ * ║  automatisch (inkl. Transparenz-Stufen wie bg-accent/40).        ║
+ * ╚══════════════════════════════════════════════════════════════════╝
+ */
+
+:root {
+  /* ▸ HAUPTFARBE – Buttons, aktive Tabs, Markierungen, Balken */
+  --color-brand: #b8e0ff;
+
+  /* Schrift auf Flächen in der Hauptfarbe (z. B. Text im „Lernen“-Button).
+     Muss dunkel genug sein, um auf --color-brand lesbar zu sein. */
+  --color-on-brand: #0b2236;
+
+  /* Hauptfarbe als Text/Icon auf dunklem Grund.
+     Standard: identisch mit der Hauptfarbe. Nur ändern, wenn die Hauptfarbe
+     zu dunkel ist, um auf --color-bg lesbar zu sein. */
+  --color-brand-text: var(--color-brand);
+
+  /* Grundfarben */
+  --color-bg: #111113; /* App-Hintergrund */
+  --color-surface: #19191c; /* Karten, Seitenleiste, Dialoge */
+  --color-border: #27272a; /* feine Trennlinien */
+  --color-text: #f4f4f5; /* Haupttext */
+  --color-text-muted: #a1a1aa; /* Nebentext */
+  --color-danger: #f87171; /* Löschen, „Nochmal“, Fehler */
+
+  color-scheme: dark;
+}
