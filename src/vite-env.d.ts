@@ -8,3 +8,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Versionskennung des Builds (Commit · Zeit), gesetzt in vite.config.ts */
+declare const __APP_BUILD__: string;

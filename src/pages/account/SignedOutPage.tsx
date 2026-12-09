@@ -79,6 +79,7 @@ export function SignedOutPage() {
         </form>
 
         <p className="mt-6 text-center text-[0.75rem] text-muted">Noch kein Konto? Zugänge werden nur auf Einladung vergeben.</p>
+        <p className="mt-8 text-center font-mono text-[0.6875rem] text-muted/60">Version {__APP_BUILD__}</p>
       </div>
     </main>
   );
