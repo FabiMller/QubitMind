@@ -11,7 +11,11 @@ export class SyncedMediaStorage implements IMediaStorage {
   readonly kind = 'indexeddb' as const;
 
   async put(blob: Blob, id?: string): Promise<string> {
-    const mid = await localMedia.put(blob, id);
+    if (!blob.size) throw new Error('Die Datei ist leer.');
+    // Als eigenständige Kopie speichern: Dateien aus der Dateiauswahl (File) werden in Safari
+    // in IndexedDB sonst teils nur als Verweis abgelegt und sind später leer bzw. unlesbar.
+    const copy = blob instanceof File ? new Blob([await blob.arrayBuffer()], { type: blob.type }) : blob;
+    const mid = await localMedia.put(copy, id);
     queueMedia(mid, 'up');
     return mid;
   }

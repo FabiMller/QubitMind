@@ -69,6 +69,7 @@ function JournalEditor({ entryId }: { entryId: string }) {
   if (!isNew && !existing) return <Navigate to="/journal" replace />;
 
   const addBlob = async (blob: Blob, kind: JournalMedia['kind']) => {
+    if (!blob.size) return; // leere Aufnahme/Datei ignorieren
     if (slots.current >= MAX_MEDIA) {
       setLimitHint(true);
       setCameraOpen(false);

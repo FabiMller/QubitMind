@@ -174,7 +174,8 @@ async function doFlush() {
   if (!db || !uid || countPending() === 0) return;
   const gen = generation;
 
-  for (const table of Object.keys(outbox)) {
+  // Medien zuletzt: Ein Problem mit einer Datei darf Karten, Einträge usw. nicht aufhalten
+  for (const table of Object.keys(outbox).sort((a, b) => Number(a === MEDIA) - Number(b === MEDIA))) {
     const ops = outbox[table];
     const ids = Object.keys(ops);
     if (!ids.length) continue;
@@ -188,10 +189,12 @@ async function doFlush() {
           if (error) throw fail(error.message);
         } else {
           const blob = await localMedia.get(id);
-          if (blob) {
+          // Fehlende oder leere Datei (0 Byte) kann nicht hochgeladen werden → überspringen statt ewig neu zu versuchen
+          if (blob && blob.size > 0) {
             const { error } = await db.storage.from(BUCKET).upload(path, blob, { upsert: true, contentType: blob.type || undefined });
-            if (error) throw fail(error.message);
-          }
+            if (error && /no content/i.test(error.message)) console.warn('[QubitMind] Leere Datei übersprungen', id);
+            else if (error) throw fail(error.message);
+          } else console.warn('[QubitMind] Datei fehlt lokal oder ist leer – übersprungen', id);
         }
         if (gen !== generation) return;
         settle(table, [id], sent);
