@@ -7,18 +7,24 @@
  *     Funktionen: f(x)=x^2 oder einfach x^2; Beschriftung in Anführungszeichen: x^2 "Parabel".
  *     Mehrere [plot: …] = mehrere Plots.
  *   ---  (allein in einer Zeile) → Seitenumbruch: danach beginnt eine neue Slide.
+ *   ![Beschreibung](data:image/…;base64,…) → eingebettetes Bild (so exportiert QubitMind Bilder).
+ *   ```python … ``` → Codeblock; `x` bzw. ```x``` in einer Zeile → Code im Satz.
+ *     In Code gilt keine Syntax: #, ---, [plot: …] usw. bleiben dort einfach Text.
  *
  * Alles andere bleibt Text (Markdown + LaTeX in $…$).
  */
 import { evaluate } from 'mathjs';
-import type { CardBlock, PlotBlock, PlotFunction } from '../types/models';
+import type { CardBlock, PlotBlock, PlotConfig, PlotFunction } from '../types/models';
 import { blockId } from './id';
 import { compileFunction } from './plotMath';
 import { PLOT_COLORS } from './plotColors';
+import { codeRanges } from './codeRanges';
 
-const BREAK_LINE = /^[ \t]*-{3,}[ \t]*$/m;
+export { codeRanges };
+
 const PLOT_OPEN = /\[\s*plot\b\s*:?/i;
 const DEFAULT_X: [number, number] = [-5, 5];
+const IMAGE_RE = /!\[([^\]\n]*)\]\((data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+)\)/g;
 
 export interface ParsedSide {
   blocks: CardBlock[];
@@ -47,6 +53,47 @@ export function plotRanges(text: string): Array<[number, number]> {
     re.lastIndex = end + 1;
   }
   return out;
+}
+
+const inRanges = (ranges: Array<[number, number]>, pos: number) => ranges.some(([a, b]) => pos >= a && pos < b);
+
+type Token = { kind: 'plot' | 'image'; start: number; end: number; match?: RegExpExecArray };
+
+/** Plots und eingebettete Bilder in Textreihenfolge (überlappungsfrei) */
+function tokens(text: string): Token[] {
+  const out: Token[] = plotRanges(text).map(([start, end]) => ({ kind: 'plot' as const, start, end }));
+  const re = new RegExp(IMAGE_RE.source, 'g');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) out.push({ kind: 'image', start: m.index, end: m.index + m[0].length, match: m });
+  // Plots/Bilder innerhalb von Code sind keine
+  const code = codeRanges(text);
+  out.sort((a, b) => a.start - b.start);
+  const clean: Token[] = [];
+  for (const t of out) if (inRanges(code, t.start)) continue;
+  else if (!clean.length || t.start >= clean[clean.length - 1].end) clean.push(t);
+  return clean;
+}
+
+/** Bereiche, in denen Trennzeichen nicht zählen ([plot: …], eingebettete Bilder, Code) */
+export function protectedRanges(text: string): Array<[number, number]> {
+  return [...tokens(text).map((t): [number, number] => [t.start, t.end]), ...codeRanges(text)].sort((a, b) => a[0] - b[0]);
+}
+
+/** Text an Zeilen mit nur --- teilen – nicht innerhalb von Codeblöcken */
+function splitBreaks(text: string): string[] {
+  const code = codeRanges(text);
+  const parts: string[] = [];
+  let start = 0;
+  let pos = 0;
+  for (const line of text.split('\n')) {
+    if (/^[ \t]*-{3,}[ \t]*$/.test(line) && !inRanges(code, pos)) {
+      parts.push(text.slice(start, Math.max(start, pos - 1)));
+      start = pos + line.length + 1;
+    }
+    pos += line.length + 1;
+  }
+  parts.push(text.slice(Math.min(start, text.length)));
+  return parts;
 }
 
 /** Teilt an `sep`, aber nicht innerhalb von Klammern (z. B. max(x, 2)) */
@@ -167,18 +214,23 @@ function pushText(blocks: CardBlock[], text: string) {
 export function textToBlocks(text: string): ParsedSide {
   const blocks: CardBlock[] = [];
   const errors: string[] = [];
-  const sections = text.split(new RegExp(BREAK_LINE.source, 'gm'));
+  const sections = splitBreaks(text);
 
   sections.forEach((section, si) => {
     if (si > 0 && blocks.length && blocks[blocks.length - 1].type !== 'break') blocks.push({ id: blockId(), type: 'break' });
     let last = 0;
-    for (const [start, end] of plotRanges(section)) {
-      pushText(blocks, section.slice(last, start));
-      const inner = section.slice(start + 1, end - 1).replace(/^\s*plot\b\s*:?/i, '');
-      const { block, error } = parsePlot(inner);
-      if (block) blocks.push(block);
-      if (error) errors.push(error);
-      last = end;
+    for (const t of tokens(section)) {
+      pushText(blocks, section.slice(last, t.start));
+      if (t.kind === 'image' && t.match) {
+        // media_id vorläufig = Data-URL; beim Import wird daraus eine gespeicherte Datei (resolveEmbeddedImages)
+        blocks.push({ id: blockId(), type: 'image', media_id: t.match[2], ...(t.match[1].trim() ? { alt: t.match[1].trim() } : {}) });
+      } else {
+        const inner = section.slice(t.start + 1, t.end - 1).replace(/^\s*plot\b\s*:?/i, '');
+        const { block, error } = parsePlot(inner);
+        if (block) blocks.push(block);
+        if (error) errors.push(error);
+      }
+      last = t.end;
     }
     pushText(blocks, section.slice(last));
   });
@@ -187,3 +239,27 @@ export function textToBlocks(text: string): ParsedSide {
   return { blocks, errors };
 }
 
+/* ---------------- Rückrichtung (Export) ---------------- */
+
+/** Zahl für die Syntax: Vielfache von π als „2pi“, sonst max. 4 Nachkommastellen */
+function fmtNum(v: number): string {
+  const k = v / Math.PI;
+  if (v !== 0 && Math.abs(k * 2 - Math.round(k * 2)) < 1e-9) {
+    const n = Math.round(k * 2) / 2;
+    return n === 1 ? 'pi' : n === -1 ? '-pi' : `${n}pi`;
+  }
+  return String(Number(v.toFixed(4)));
+}
+
+/** Plot-Konfiguration → [plot: …] (Gegenstück zu parsePlot) */
+export function plotToSyntax(cfg: PlotConfig): string {
+  const fns = cfg.functions
+    .filter((f) => f.expression.trim())
+    .map((f) => (f.label ? `${f.expression.trim()} "${f.label.replace(/"/g, '')}"` : f.expression.trim()));
+  const parts = [fns.join(', ')];
+  parts.push(`x=${fmtNum(cfg.xDomain[0])}..${fmtNum(cfg.xDomain[1])}`);
+  parts.push(`y=${fmtNum(cfg.yDomain[0])}..${fmtNum(cfg.yDomain[1])}`);
+  if (cfg.showDerivatives) parts.push('ableitung');
+  if (!cfg.showGrid) parts.push('gitter=aus');
+  return `[plot: ${parts.join('; ')}]`;
+}

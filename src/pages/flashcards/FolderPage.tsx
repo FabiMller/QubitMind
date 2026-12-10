@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom';
-import { FileInput, FolderInput, FolderPlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { FileInput, FolderInput, FolderPlus, MoreHorizontal, Pencil, Plus, Share, Trash2 } from 'lucide-react';
 import { useLibrary } from '../../hooks/useDeckOverview';
 import { countDeep, folderPath } from '../../utils/folderTree';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -73,6 +73,7 @@ export function FolderPage() {
               items={[
                 { label: 'Umbenennen', icon: <Pencil />, onSelect: () => actions.renameFolder(folder) },
                 { label: 'Verschieben', icon: <FolderInput />, onSelect: () => actions.move({ kind: 'folder', id: folder.id }) },
+                { label: 'Exportieren', icon: <Share />, onSelect: () => actions.exportFolder(folder) },
                 { label: 'Ordner löschen', icon: <Trash2 />, onSelect: () => actions.deleteFolder(folder), danger: true },
               ]}
             />

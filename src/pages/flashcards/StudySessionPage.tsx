@@ -12,6 +12,7 @@ import { CardEditorModal } from '../../components/editor/CardEditorModal';
 import { Button } from '../../components/ui/Button';
 import { Kbd } from '../../components/ui/Kbd';
 import { cn } from '../../utils/cn';
+import { sortCards } from '../../utils/cardOrder';
 
 interface QueueItem {
   id: string;
@@ -87,9 +88,8 @@ export function StudySessionPage() {
         .filter((c) => c.srs_state.state === 'review' && new Date(c.srs_state.due_date).getTime() <= eod)
         .sort(byDue)
         .slice(0, Math.max(0, d.settings.maxReviewsPerDay - reviewsDone));
-      const fresh = all
-        .filter((c) => c.srs_state.state === 'new')
-        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      // Neue Karten in der Reihenfolge des Decks (Drag & Drop)
+      const fresh = sortCards(all.filter((c) => c.srs_state.state === 'new'))
         .slice(0, Math.max(0, d.settings.newCardsPerDay - newStudied));
 
       const q: QueueItem[] = [

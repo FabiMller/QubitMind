@@ -4,7 +4,7 @@
  * Trennzeichen innerhalb von LaTeX ($...$ / $$...$$) werden ignoriert.
  */
 import type { CardBlock, CardSeparatorPreset, ImportPreset, TermSeparatorPreset } from '../types/models';
-import { plotRanges, textToBlocks } from './cardSyntax';
+import { codeRanges, protectedRanges, textToBlocks } from './cardSyntax';
 
 export const TERM_SEPARATORS: Record<Exclude<TermSeparatorPreset, 'custom'>, { label: string; value: string; display: string }> = {
   tab: { label: 'Tab', value: '\t', display: '\\t' },
@@ -15,6 +15,9 @@ export const CARD_SEPARATORS: Record<Exclude<CardSeparatorPreset, 'custom'>, { l
   newline: { label: 'Neue Zeile', display: '\\n' },
   'double-newline': { label: 'Leerzeile', display: '\\n\\n' },
 };
+
+/** Gespeicherte Trennzeichen (Meta-Key) – v2: neue Standard-Trennzeichen (# / ##); gilt auch für den Export */
+export const IMPORT_PRESET_KEY = 'import_preset_v2';
 
 /** Standard: eigene Trennzeichen – # zwischen Begriff und Definition, ## zwischen Karten */
 export const DEFAULT_IMPORT_PRESET: ImportPreset = {
@@ -89,7 +92,14 @@ export function splitCards(source: string, preset: ImportPreset): Chunk[] {
   const chunks: Chunk[] = [];
   let last = 0;
   let m: RegExpExecArray | null;
+  // Trenner innerhalb von Code (z. B. mehrzeilige Codeblöcke) zählen nicht
+  const code = codeRanges(text);
   while ((m = pattern.exec(text)) !== null) {
+    const at = m.index;
+    if (code.some(([a, b]) => at >= a && at < b)) {
+      if (m[0].length === 0) pattern.lastIndex++;
+      continue;
+    }
     chunks.push({ text: text.slice(last, m.index), line: lineAt(text, last) });
     last = m.index + m[0].length;
     if (m[0].length === 0) pattern.lastIndex++;
@@ -106,10 +116,10 @@ export function splitCards(source: string, preset: ImportPreset): Chunk[] {
     .filter((c) => c.text.trim().length > 0);
 }
 
-/** Findet das erste Vorkommen von `sep`, das nicht innerhalb von $...$ oder [plot: …] liegt */
+/** Findet das erste Vorkommen von `sep`, das nicht innerhalb von $...$, [plot: …] oder eingebetteten Bildern liegt */
 export function indexOfOutsideMath(text: string, sep: string): number {
   if (!sep) return -1;
-  const plots = plotRanges(text);
+  const plots = protectedRanges(text);
   let inMath = false;
   let i = 0;
   while (i < text.length) {

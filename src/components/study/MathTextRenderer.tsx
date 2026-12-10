@@ -2,9 +2,10 @@ import { memo, useMemo, type ReactNode } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { cn } from '../../utils/cn';
+import { codeBlocks, codeRanges } from '../../utils/codeRanges';
 
 /**
- * Rendert Markdown-Grundlagen (Überschriften, Listen, **fett**, *kursiv*, `code`)
+ * Rendert Markdown-Grundlagen (Überschriften, Listen, **fett**, *kursiv*, `code`, ```Codeblöcke```)
  * sowie $inline$ und $$block$$ LaTeX via KaTeX. KaTeX erbt `currentColor`,
  * daher passt sich die Formelfarbe automatisch an Light/Dark Mode an.
  */
@@ -62,11 +63,19 @@ function findUnescaped(text: string, needle: string, from: number): number {
 
 export function splitDisplayMath(text: string): Segment[] {
   const out: Segment[] = [];
+  // $$ innerhalb von `Code` ist keine Formel
+  const code = codeRanges(text);
+  const inCode = (pos: number) => code.some(([a, b]) => pos >= a && pos < b);
+  const next = (from: number) => {
+    let at = findUnescaped(text, '$$', from);
+    while (at >= 0 && inCode(at)) at = findUnescaped(text, '$$', at + 2);
+    return at;
+  };
   let i = 0;
   while (i < text.length) {
-    const start = findUnescaped(text, '$$', i);
+    const start = next(i);
     if (start < 0) break;
-    const end = findUnescaped(text, '$$', start + 2);
+    const end = next(start + 2);
     if (end < 0) break;
     if (start > i) out.push({ kind: 'text', text: text.slice(i, start) });
     out.push({ kind: 'display', tex: text.slice(start + 2, end) });
@@ -108,13 +117,32 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       }
     }
     if (ch === '`') {
-      const end = text.indexOf('`', i + 1);
-      if (end > i + 1) {
+      // `x`, ``x`y`` oder ```x``` – schließende Folge mit gleich vielen Backticks
+      let n = 0;
+      while (text[i + n] === '`') n++;
+      let j = i + n;
+      let end = -1;
+      while (j < text.length) {
+        if (text[j] === '`') {
+          let m = 0;
+          while (text[j + m] === '`') m++;
+          if (m === n) {
+            end = j;
+            break;
+          }
+          j += m;
+        } else j++;
+      }
+      if (end > i + n) {
         flush();
-        out.push(<code key={key()}>{text.slice(i + 1, end)}</code>);
-        i = end + 1;
+        const inner = text.slice(i + n, end);
+        out.push(<code key={key()}>{/^ .* $/.test(inner) ? inner.slice(1, -1) : inner}</code>);
+        i = end + n;
         continue;
       }
+      buf += '`'.repeat(n);
+      i += n;
+      continue;
     }
     if (ch === '*' && next === '*') {
       const end = text.indexOf('**', i + 2);
@@ -225,12 +253,43 @@ interface Props {
 export const MathTextRenderer = memo(function MathTextRenderer({ text, className, inline }: Props) {
   const nodes = useMemo<ReactNode[]>(() => {
     if (inline) {
-      const flat = text.replace(/\$\$/g, '$').replace(/\n+/g, ' ');
+      // Codeblöcke als Code im Satz, Rest einzeilig
+      let flatText = '';
+      let last = 0;
+      for (const b of codeBlocks(text)) {
+        flatText += text.slice(last, b.start) + ` \`\`${b.code.replace(/\s*\n\s*/g, ' ')}\`\` `;
+        last = b.end;
+      }
+      flatText += text.slice(last);
+      const flat = flatText.replace(/\$\$/g, '$').replace(/\n+/g, ' ');
       return renderInline(flat, 'i');
     }
-    return splitDisplayMath(text).flatMap<ReactNode>((seg, idx) =>
-      seg.kind === 'display' ? [<Tex key={`d${idx}`} tex={seg.tex} display />] : renderTextBlocks(seg.text, `t${idx}`),
-    );
+    // Codeblöcke zuerst heraustrennen – darin gilt weder Markdown noch LaTeX
+    const nodes: ReactNode[] = [];
+    let last = 0;
+    let k = 0;
+    const textPart = (part: string) => {
+      const kk = k++;
+      nodes.push(
+        ...splitDisplayMath(part).flatMap<ReactNode>((seg, idx) =>
+          seg.kind === 'display' ? [<Tex key={`d${kk}-${idx}`} tex={seg.tex} display />] : renderTextBlocks(seg.text, `t${kk}-${idx}`),
+        ),
+      );
+    };
+    for (const b of codeBlocks(text)) {
+      textPart(text.slice(last, b.start));
+      nodes.push(
+        <div key={`c${k++}`} className="code-block" data-no-flip>
+          {b.lang && <div className="code-lang">{b.lang}</div>}
+          <pre>
+            <code>{b.code}</code>
+          </pre>
+        </div>,
+      );
+      last = b.end;
+    }
+    textPart(text.slice(last));
+    return nodes;
   }, [text, inline]);
 
   if (inline) return <span className={cn('[&_.katex]:text-[1em]', className)}>{nodes}</span>;

@@ -1,6 +1,6 @@
 import { useState, type DragEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FolderInput, MoreHorizontal, Pencil, Play, Trash2 } from 'lucide-react';
+import { FolderInput, MoreHorizontal, Pencil, Play, Share, Trash2 } from 'lucide-react';
 import type { Deck } from '../../types/models';
 import type { DeckStats } from '../../utils/deckStats';
 import { countDeep, type FolderNode } from '../../utils/folderTree';
@@ -69,6 +69,7 @@ export function FolderTile({ node }: { node: FolderNode }) {
           items={[
             { label: 'Umbenennen', icon: <Pencil />, onSelect: () => actions.renameFolder(node.folder) },
             { label: 'Verschieben', icon: <FolderInput />, onSelect: () => actions.move({ kind: 'folder', id: node.folder.id }) },
+            { label: 'Exportieren', icon: <Share />, onSelect: () => actions.exportFolder(node.folder) },
             { label: 'Löschen', icon: <Trash2 />, onSelect: () => actions.deleteFolder(node.folder), danger: true },
           ]}
         />
@@ -107,6 +108,7 @@ export function DeckTile({ deck, stats }: { deck: Deck; stats?: DeckStats }) {
           items={[
             { label: 'Bearbeiten', icon: <Pencil />, onSelect: () => actions.editDeck(deck) },
             { label: 'Verschieben', icon: <FolderInput />, onSelect: () => actions.move({ kind: 'deck', id: deck.id }) },
+            { label: 'Exportieren', icon: <Share />, onSelect: () => actions.exportDeck(deck) },
             { label: 'Löschen', icon: <Trash2 />, onSelect: () => void actions.deleteDeck(deck), danger: true },
           ]}
         />

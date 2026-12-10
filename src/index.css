@@ -73,6 +73,21 @@
   .card-content code {
     @apply rounded border border-line bg-app px-1 py-px font-mono text-[0.85em];
   }
+  /* Codeblöcke (```sprache … ```): eigene Zeile, Einrückung bleibt, lange Zeilen scrollen waagrecht */
+  .card-content .code-block {
+    @apply relative my-3 overflow-hidden rounded-lg border border-line bg-app text-left first:mt-0 last:mb-0;
+  }
+  .card-content .code-block pre {
+    @apply overflow-x-auto px-3.5 py-3 font-mono text-[0.8em] leading-relaxed;
+    tab-size: 4;
+    scrollbar-width: thin;
+  }
+  .card-content .code-block code {
+    @apply whitespace-pre border-0 bg-transparent p-0 text-[1em];
+  }
+  .card-content .code-lang {
+    @apply border-b border-line px-3.5 py-1 font-mono text-[0.7em] uppercase tracking-wide text-muted;
+  }
   .card-content h1,
   .card-content h2,
   .card-content h3 {

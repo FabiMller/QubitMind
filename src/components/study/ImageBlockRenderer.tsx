@@ -13,6 +13,12 @@ export function ImageBlockRenderer({ block, className }: { block: ImageBlock; cl
   useEffect(() => {
     let objectUrl: string | null = null;
     let active = true;
+    // Eingebettetes Bild aus dem Import (noch nicht gespeichert) direkt anzeigen
+    if (block.media_id.startsWith('data:')) {
+      setUrl(block.media_id);
+      setStatus('ready');
+      return;
+    }
     setStatus('loading');
     media
       .get(block.media_id)

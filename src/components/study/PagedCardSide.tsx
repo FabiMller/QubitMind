@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { CardBlock } from '../../types/models';
 import { cn } from '../../utils/cn';
 import { BlockRenderer } from './CardSideRenderer';
+import { codeBlocks } from '../../utils/codeRanges';
 
 /** Textblock in Absätze teilen (Leerzeilen außerhalb von $$…$$ und Code-Blöcken) */
 function splitParagraphs(b: CardBlock): CardBlock[] {
@@ -23,6 +24,32 @@ function splitParagraphs(b: CardBlock): CardBlock[] {
   }
   if (cur.join('').trim()) parts.push(cur.join('\n'));
   return parts.length > 1 ? parts.map((content, i) => ({ ...b, id: `${b.id}~${i}`, content })) : [b];
+}
+
+/**
+ * Codeblöcke mit mehr als `maxLines` Zeilen in mehrere Blöcke teilen, damit sie auf Slides umbrechen
+ * (Text davor/danach wird zu eigenen Teilen).
+ */
+function splitLongCode(b: CardBlock, maxLines: number): CardBlock[] {
+  if (b.type !== 'text' || maxLines < 1) return [b];
+  const parts: string[] = [];
+  let last = 0;
+  for (const cb of codeBlocks(b.content)) {
+    const lines = cb.code.split('\n');
+    if (lines.length <= maxLines) continue;
+    let fence = 0;
+    while (b.content[cb.start + fence] === '`') fence++;
+    const f = '`'.repeat(fence);
+    parts.push(b.content.slice(last, cb.start));
+    // Möglichst gleich lange Stücke statt eines kurzen Rests
+    const n = Math.ceil(lines.length / maxLines);
+    const size = Math.ceil(lines.length / n);
+    for (let i = 0; i < lines.length; i += size) parts.push(`${f}${cb.lang}\n${lines.slice(i, i + size).join('\n')}\n${f}`);
+    last = cb.end;
+  }
+  if (!parts.length) return [b];
+  parts.push(b.content.slice(last));
+  return parts.filter((t) => t.trim()).map((content, i) => ({ ...b, id: `${b.id}#${i}`, content }));
 }
 
 /** Abstand zwischen Blöcken (entspricht space-y-4) */
@@ -55,6 +82,9 @@ export function PagedCardSide({
   const [height, setHeight] = useState(0);
   const [heights, setHeights] = useState<number[]>([]);
   const [page, setPage] = useState(0);
+  // Zeilenhöhe und Rahmen (Sprache, Innenabstand, Scrollleiste) von Codeblöcken – für die Aufteilung
+  const [codeMetrics, setCodeMetrics] = useState<{ line: number; frame: number } | null>(null);
+  const maxCodeLines = codeMetrics && height > 0 ? Math.max(3, Math.floor((height - codeMetrics.frame - 4) / codeMetrics.line)) : 0;
 
   // Abschnitte zwischen manuellen Umbrüchen (Indizes in `content`).
   // Lange Texte werden an Absätzen (Leerzeilen) geteilt, damit auch sie auf Slides umbrechen können.
@@ -66,14 +96,16 @@ export function PagedCardSide({
         if (sections[sections.length - 1].length) sections.push([]);
         continue;
       }
-      for (const part of splitParagraphs(b)) {
-        sections[sections.length - 1].push(content.length);
-        content.push(part);
+      for (const para of splitParagraphs(b)) {
+        for (const part of splitLongCode(para, maxCodeLines)) {
+          sections[sections.length - 1].push(content.length);
+          content.push(part);
+        }
       }
     }
     if (!sections[sections.length - 1].length && sections.length > 1) sections.pop();
     return { content, sections };
-  }, [blocks]);
+  }, [blocks, maxCodeLines]);
 
   const plotHeight = height > 0 ? Math.max(180, Math.min(maxPlotHeight, height - 8)) : maxPlotHeight;
 
@@ -86,6 +118,15 @@ export function PagedCardSide({
       setHeight(vp.clientHeight);
       const hs = Array.from(ms.children).map((c) => (c as HTMLElement).offsetHeight);
       setHeights((prev) => (prev.length === hs.length && prev.every((h, i) => h === hs[i]) ? prev : hs));
+      let metrics: { line: number; frame: number } | null = null;
+      for (const el of Array.from(ms.querySelectorAll<HTMLElement>('.code-block'))) {
+        const code = el.querySelector<HTMLElement>('pre code');
+        const line = code ? parseFloat(getComputedStyle(code).lineHeight) : NaN;
+        if (!code || !(line > 0)) continue;
+        const frame = el.offsetHeight - (code.textContent ?? '').split('\n').length * line;
+        if (!metrics || frame > metrics.frame) metrics = { line, frame };
+      }
+      if (metrics) setCodeMetrics((prev) => (prev && prev.line === metrics!.line && prev.frame === metrics!.frame ? prev : metrics));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -124,7 +165,7 @@ export function PagedCardSide({
   const swiped = useRef(false);
   const onTouchStart = (e: ReactTouchEvent) => {
     const t = e.touches[0];
-    touch.current = (e.target as HTMLElement).closest('svg') || count < 2 ? null : { x: t.clientX, y: t.clientY };
+    touch.current = (e.target as HTMLElement).closest('svg, pre') || count < 2 ? null : { x: t.clientX, y: t.clientY };
   };
   const onTouchEnd = (e: ReactTouchEvent) => {
     const start = touch.current;

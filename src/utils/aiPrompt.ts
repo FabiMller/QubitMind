@@ -13,7 +13,7 @@ function describe(sep: string): string {
  * Vordefinierter Prompt für eine KI (ChatGPT, Claude, …): fasst einen Text zu Karteikarten
  * in genau der Syntax zusammen, die der Import versteht – passend zu den gewählten Trennzeichen.
  */
-export function buildAiPrompt(preset: ImportPreset): string {
+export function buildAiPrompt(preset: ImportPreset, opts: { multiDeck?: boolean } = {}): string {
   const term = resolveTermSeparator(preset) || '#';
   const card =
     preset.cardSeparator === 'newline'
@@ -46,13 +46,27 @@ export function buildAiPrompt(preset: ImportPreset): string {
 - Vorderseite und Rückseite trennt ${describe(term)}${singleLine ? '' : ' (auf einer eigenen Zeile)'}.
 - Zwischen zwei Karten steht ${describe(card)}${singleLine || card === '\n\n' ? '' : ' (auf einer eigenen Zeile)'}.
 ${singleLine ? '- Jede Karte steht in genau EINER Zeile – keine Zeilenumbrüche innerhalb einer Karte.\n' : ''}- Diese Trennzeichen dürfen sonst nirgends im Inhalt vorkommen (in LaTeX-Formeln ist es egal).
-- Gib NUR die Karten aus: keine Einleitung, kein Schlusssatz, keine Nummerierung, keine Codeblöcke (\`\`\`).
+- Gib NUR die Karten aus: keine Einleitung, kein Schlusssatz, keine Nummerierung, und setze die Ausgabe NICHT als Ganzes in einen Codeblock.
 
-## Inhalt
+${
+    opts.multiDeck
+      ? `## Mehrere Decks
+- Teile die Karten nach Themen in Decks auf. Vor den Karten jedes Decks steht eine eigene Zeile: === Deck: NAME ===
+- Unterordner mit / davor: === Deck: Biologie / Zellen === (Ordner „Biologie“, Deck „Zellen“). Sonst kein / im Namen.
+- Die erste Zeile der Ausgabe ist eine Deck-Überschrift. Nach dem letzten Karten-Inhalt eines Decks direkt die nächste Überschrift – kein Karten-Trennzeichen davor nötig.
+
+`
+      : ''
+  }## Inhalt
 - Vorderseite: eine klare Frage oder ein Begriff. Rückseite: kurze, vollständige Antwort.
 - Eine Karte = ein Gedanke. Lieber mehrere kurze Karten als eine lange.
 - Nur Wichtiges aus dem Text, nichts erfinden. Sprache wie im Text.
 - Markdown ist erlaubt: **fett**, *kursiv*${singleLine ? '' : ', Listen mit „- “'}.
+
+## Code
+- Code im Satz mit einfachen Backticks: \`print(x)\`.
+- Längerer Code als Codeblock${singleLine ? ' – nur möglich, wenn er in die Zeile passt; sonst Code im Satz verwenden' : ' mit drei Backticks und Sprache:\n  \`\`\`python\n  def f(x):\n      return x * 2\n  \`\`\`'}.
+- Einrückung im Code beibehalten. In Code dürfen die Trennzeichen vorkommen.
 
 ## Formeln (LaTeX)
 - Inline mit $…$, abgesetzt mit $$…$$. NICHT \\( \\) oder \\[ \\] verwenden.
@@ -65,7 +79,7 @@ ${singleLine ? '- Jede Karte steht in genau EINER Zeile – keine Zeilenumbrüch
 - Nur ein eigener Graph, wenn es inhaltlich ein anderer ist – sonst Funktionen zusammenfassen.
 ${singleLine ? '' : '\n## Lange Antworten\n- Passt eine Antwort nicht auf eine Karte (viel Text, Text + Graph), teile sie mit einer Zeile, die nur --- enthält, in mehrere Slides.\n'}
 ## Beispiel
-${example}
+${opts.multiDeck ? `=== Deck: Grundlagen ===\n${example}` : example}
 
 ## Text
 """

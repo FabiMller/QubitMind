@@ -108,6 +108,8 @@ export interface Card {
   back_blocks: CardBlock[];
   tags: string[];
   srs_state: SrsState;
+  /** Eigene Reihenfolge im Deck (per Drag & Drop) – fehlt sie, zählt der Erstellungszeitpunkt; siehe utils/cardOrder.ts */
+  position?: number;
   created_at: ISODateString;
   updated_at: ISODateString;
 }
@@ -153,7 +155,7 @@ export type FolderPatch = Partial<Pick<Folder, 'name' | 'parent_id' | 'icon'>>;
 export type NewCardInput = Pick<Card, 'deck_id' | 'front_blocks' | 'back_blocks'> &
   Partial<Pick<Card, 'tags' | 'srs_state'>>;
 
-export type CardPatch = Partial<Pick<Card, 'front_blocks' | 'back_blocks' | 'tags' | 'srs_state' | 'deck_id'>>;
+export type CardPatch = Partial<Pick<Card, 'front_blocks' | 'back_blocks' | 'tags' | 'srs_state' | 'deck_id' | 'position'>>;
 
 export type NewReviewLogInput = Omit<ReviewLog, 'id' | 'reviewed_at'> & { reviewed_at?: ISODateString };
 

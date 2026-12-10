@@ -5,6 +5,7 @@ import { useRepository, useRepoQuery } from '../../services/repository/Repositor
 import { buildTree, descendantIds, flattenFolders } from '../../utils/folderTree';
 import { FolderFormModal } from './FolderFormModal';
 import { MoveDialog } from './MoveDialog';
+import { ExportDeckModal, type ExportTarget } from './ExportDeckModal';
 import { DeckFormModal } from '../layout/DeckFormModal';
 
 export type LibraryItem = { kind: 'deck'; id: string } | { kind: 'folder'; id: string };
@@ -17,6 +18,10 @@ interface LibraryActionsValue {
   editDeck: (deck: Deck) => void;
   /** Löscht ein Deck samt Karten, Lernverlauf und Bildern (mit Rückfrage) – true wenn gelöscht */
   deleteDeck: (deck: Deck) => Promise<boolean>;
+  /** Öffnet den Export-Dialog (Karten als Text in Import-Syntax) */
+  exportDeck: (deck: Deck) => void;
+  /** Export-Dialog für alle Decks eines Ordners (je Deck eine Überschrift) */
+  exportFolder: (folder: Folder) => void;
   /** Öffnet den Verschieben-Dialog */
   move: (item: LibraryItem) => void;
   /** Direktes Verschieben (Drag & Drop) – false bei ungültigem Ziel */
@@ -36,6 +41,7 @@ export function LibraryActionsProvider({ children }: { children: ReactNode }) {
   const [folderForm, setFolderForm] = useState<{ folder: Folder | null; parentId: string | null } | null>(null);
   const [deckForm, setDeckForm] = useState<{ deck: Deck | null; folderId: string | null } | null>(null);
   const [moving, setMoving] = useState<LibraryItem | null>(null);
+  const [exporting, setExporting] = useState<ExportTarget | null>(null);
 
   const moveTo = useCallback(
     async (item: LibraryItem, target: string | null) => {
@@ -102,6 +108,8 @@ export function LibraryActionsProvider({ children }: { children: ReactNode }) {
       newDeck: (folderId) => setDeckForm({ deck: null, folderId }),
       editDeck: (deck) => setDeckForm({ deck, folderId: deck.folder_id }),
       deleteDeck,
+      exportDeck: (deck) => setExporting({ kind: 'deck', deck }),
+      exportFolder: (folder) => setExporting({ kind: 'folder', folder }),
       move: setMoving,
       moveTo,
     }),
@@ -152,6 +160,8 @@ export function LibraryActionsProvider({ children }: { children: ReactNode }) {
           if (!deckForm?.deck) navigate(`/deck/${d.id}`);
         }}
       />
+
+      <ExportDeckModal target={exporting} onClose={() => setExporting(null)} />
 
       <MoveDialog
         open={moving !== null}

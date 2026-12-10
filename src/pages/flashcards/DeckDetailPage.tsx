@@ -11,6 +11,7 @@ import {
   Play,
   Plus,
   Search,
+  Share,
   Trash2,
 } from 'lucide-react';
 import { useRepoQuery, useRepository } from '../../services/repository/RepositoryProvider';
@@ -27,6 +28,8 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { CardEditorModal } from '../../components/editor/CardEditorModal';
 import { CardPreviewModal } from '../../components/study/CardPreviewModal';
+import { SortableList } from '../../components/library/SortableList';
+import { moveCard, sortCards } from '../../utils/cardOrder';
 import { MathTextRenderer } from '../../components/study/MathTextRenderer';
 import { useLibraryActions } from '../../components/library/LibraryActions';
 import { useAppBar } from '../../components/layout/AppBarContext';
@@ -79,13 +82,30 @@ export function DeckDetailPage() {
     return b;
   }, [data]);
 
+  // Nach Drag & Drop sofort in neuer Reihenfolge zeigen, bis die gespeicherten Daten nachgeladen sind
+  const [optimistic, setOptimistic] = useState<string[] | null>(null);
+  useEffect(() => setOptimistic(null), [data]);
+  const ordered = useMemo(() => {
+    const sorted = sortCards(data?.cards ?? []);
+    if (!optimistic) return sorted;
+    const rank = new Map(optimistic.map((id, i) => [id, i]));
+    return [...sorted].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+  }, [data, optimistic]);
+
   const visible = useMemo(() => {
-    if (!data) return [];
     const q = search.trim().toLowerCase();
-    return data.cards
-      .filter((c) => (filter === 'all' || bucket(c) === filter) && (!q || cardPlainText(c).toLowerCase().includes(q)))
-      .sort((a, b) => a.created_at.localeCompare(b.created_at));
-  }, [data, filter, search]);
+    return ordered.filter((c) => (filter === 'all' || bucket(c) === filter) && (!q || cardPlainText(c).toLowerCase().includes(q)));
+  }, [ordered, filter, search]);
+  /** Sortieren nur in der ungefilterten Liste – sonst wäre unklar, wohin eine Karte zwischen ausgeblendeten gehört */
+  const sortable = filter === 'all' && !search.trim() && ordered.length > 1;
+
+  const reorder = async (id: string, toIndex: number) => {
+    const ids = ordered.map((c) => c.id).filter((x) => x !== id);
+    ids.splice(toIndex, 0, id);
+    setOptimistic(ids);
+    await moveCard(repo, ordered, id, toIndex);
+    invalidate();
+  };
 
   // ?card=<id> (aus der Schnellsuche) zeigt direkt die Karte
   const cardParam = params.get('card');
@@ -93,7 +113,7 @@ export function DeckDetailPage() {
     if (!cardParam || !data) return;
     setFilter('all');
     setSearch('');
-    const sorted = [...data.cards].sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const sorted = sortCards(data.cards);
     const i = sorted.findIndex((x) => x.id === cardParam);
     if (i >= 0) setPreviewIndex(i);
     params.delete('card');
@@ -172,6 +192,7 @@ export function DeckDetailPage() {
             items={[
               { label: 'Deck bearbeiten', icon: <Pencil />, onSelect: () => actions.editDeck(deck) },
               { label: 'Verschieben', icon: <FolderInput />, onSelect: () => actions.move({ kind: 'deck', id: deck.id }) },
+              { label: 'Exportieren', icon: <Share />, onSelect: () => actions.exportDeck(deck) },
               { label: 'Deck löschen', icon: <Trash2 />, onSelect: () => void actions.deleteDeck(deck), danger: true },
             ]}
           />
@@ -243,17 +264,15 @@ export function DeckDetailPage() {
           Füge Karten per Copy & Paste aus Excel, Quizlet oder Notizen hinzu – oder erstelle Karten mit Bildern, Formeln und Plots.
         </EmptyState>
       ) : (
-        <ul className="space-y-2.5">
-          {visible.map((c, i) => (
-            <CardRow
-              key={c.id}
-              index={i + 1}
-              card={c}
-              onClick={() => setPreviewIndex(i)}
-            />
-          ))}
+        <>
+          <SortableList
+            items={visible}
+            enabled={sortable}
+            onMove={(id, to) => void reorder(id, to)}
+            renderItem={(c, i) => <CardRow index={i + 1} card={c} onClick={() => setPreviewIndex(i)} />}
+          />
           {visible.length === 0 && <p className="py-10 text-center text-[0.8438rem] text-muted">Keine Karten gefunden.</p>}
-        </ul>
+        </>
       )}
 
       {total > 0 && (
@@ -300,7 +319,6 @@ function CardRow({ card, index, onClick }: { card: Card; index: number; onClick:
   const backText = sidePlainText(card.back_blocks.filter((b) => b.type === 'text'));
   const s = card.srs_state;
   return (
-    <li>
       <button
         type="button"
         onClick={onClick}
@@ -335,6 +353,5 @@ function CardRow({ card, index, onClick }: { card: Card; index: number; onClick:
           <ChevronRight size={15} className="hidden opacity-0 transition-opacity group-hover:opacity-100 sm:block" />
         </div>
       </button>
-    </li>
   );
 }
