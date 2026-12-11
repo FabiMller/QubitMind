@@ -70,6 +70,17 @@
   .card-content ol {
     @apply list-decimal;
   }
+  /* Verschachtelte Listen (eingerückte Punkte) */
+  .card-content li > ul,
+  .card-content li > ol {
+    @apply my-0.5 pl-5;
+  }
+  .card-content ul ul {
+    list-style-type: circle;
+  }
+  .card-content ul ul ul {
+    list-style-type: square;
+  }
   .card-content code {
     @apply rounded border border-line bg-app px-1 py-px font-mono text-[0.85em];
   }
@@ -85,8 +96,80 @@
   .card-content .code-block code {
     @apply whitespace-pre border-0 bg-transparent p-0 text-[1em];
   }
+  /* Syntaxfärbung wie VS Code „Dark+“ (highlight.js-Klassen, siehe utils/highlight.ts) */
+  .card-content .code-block .hljs {
+    color: #d4d4d4;
+  }
+  .code-block .hljs-comment,
+  .code-block .hljs-quote {
+    color: #6a9955;
+  }
+  .code-block .hljs-keyword,
+  .code-block .hljs-literal,
+  .code-block .hljs-tag,
+  .code-block .hljs-name,
+  .code-block .hljs-selector-tag {
+    color: #569cd6;
+  }
+  .code-block .hljs-control,
+  .code-block .hljs-meta .hljs-keyword {
+    color: #c586c0;
+  }
+  .code-block .hljs-string,
+  .code-block .hljs-meta .hljs-string {
+    color: #ce9178;
+  }
+  .code-block .hljs-number {
+    color: #b5cea8;
+  }
+  .code-block .hljs-regexp {
+    color: #d16969;
+  }
+  .code-block .hljs-title.function_,
+  .code-block .hljs-built_in,
+  .code-block .hljs-selector-pseudo {
+    color: #dcdcaa;
+  }
+  .code-block .hljs-meta {
+    color: #c586c0;
+  }
+  .code-block .hljs-title,
+  .code-block .hljs-title.class_,
+  .code-block .hljs-type,
+  .code-block .hljs-class .hljs-title {
+    color: #4ec9b0;
+  }
+  .code-block .hljs-title.function_ {
+    color: #dcdcaa;
+  }
+  .code-block .hljs-variable,
+  .code-block .hljs-params,
+  .code-block .hljs-attr,
+  .code-block .hljs-attribute,
+  .code-block .hljs-property,
+  .code-block .hljs-template-variable {
+    color: #9cdcfe;
+  }
+  .code-block .hljs-selector-class,
+  .code-block .hljs-selector-id {
+    color: #d7ba7d;
+  }
+  .code-block .hljs-symbol,
+  .code-block .hljs-bullet {
+    color: #b5cea8;
+  }
+  .code-block .hljs-subst {
+    color: #d4d4d4;
+  }
+  .code-block .hljs-emphasis {
+    font-style: italic;
+  }
+  .code-block .hljs-strong {
+    font-weight: 600;
+  }
+  /* Sprache oben rechts im Code-Fenster */
   .card-content .code-lang {
-    @apply border-b border-line px-3.5 py-1 font-mono text-[0.7em] uppercase tracking-wide text-muted;
+    @apply pointer-events-none absolute right-0 top-0 z-[1] rounded-bl-md bg-app/90 px-2 py-0.5 font-mono text-[0.65em] uppercase tracking-wide text-muted;
   }
   .card-content h1,
   .card-content h2,

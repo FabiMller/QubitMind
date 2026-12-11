@@ -3,6 +3,7 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { cn } from '../../utils/cn';
 import { codeBlocks, codeRanges } from '../../utils/codeRanges';
+import { highlightCode } from '../../utils/highlight';
 
 /**
  * Rendert Markdown-Grundlagen (Überschriften, Listen, **fett**, *kursiv*, `code`, ```Codeblöcke```)
@@ -31,7 +32,7 @@ function renderTex(tex: string, display: boolean) {
 }
 
 function Tex({ tex, display }: { tex: string; display: boolean }) {
-  const { html, error } = renderTex(tex.trim(), display);
+  const { html, error } = renderTex(texTypography(tex.trim()), display);
   if (error) {
     return (
       <span className="math-error" title={error}>
@@ -44,6 +45,32 @@ function Tex({ tex, display }: { tex: string; display: boolean }) {
 }
 
 /* ---------------- Tokenizer ---------------- */
+
+/** Schreibweisen wie im Editor (Schrift mit Ligaturen) auch in der Anzeige: >= → ≥, -> → → … (nicht in Code) */
+const TYPO: Array<[RegExp, string]> = [
+  [/<=>/g, '⇔'],
+  [/<->/g, '↔'],
+  [/<=/g, '≤'],
+  [/>=/g, '≥'],
+  [/!=/g, '≠'],
+  [/=>/g, '⇒'],
+  [/->/g, '→'],
+  [/<-/g, '←'],
+];
+function typography(text: string): string {
+  let out = text;
+  for (const [re, ch] of TYPO) out = out.replace(re, ch);
+  return out;
+}
+
+/** Dasselbe in Formeln: $a >= b$ → \geq usw. */
+function texTypography(tex: string): string {
+  return tex
+    .replace(/<=>/g, '\\Leftrightarrow ')
+    .replace(/<=/g, '\\leq ')
+    .replace(/>=/g, '\\geq ')
+    .replace(/!=/g, '\\neq ');
+}
 
 type Segment = { kind: 'text'; text: string } | { kind: 'display'; tex: string };
 
@@ -92,7 +119,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
   let k = 0;
   const flush = () => {
     if (buf) {
-      out.push(buf);
+      out.push(typography(buf));
       buf = '';
     }
   };
@@ -174,36 +201,92 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
   return out;
 }
 
-function withBreaks(lines: string[], keyPrefix: string): ReactNode[] {
+/** Führende Leerzeichen (Tab = 4) */
+function indentOf(line: string): number {
+  let n = 0;
+  for (const ch of line) {
+    if (ch === ' ') n++;
+    else if (ch === '\t') n += 4 - (n % 4);
+    else break;
+  }
+  return n;
+}
+
+/** Einrückung → Abstand links (4 Leerzeichen = 2em) */
+const indentStyle = (spaces: number) => (spaces > 0 ? { paddingLeft: `${Math.min(spaces, 32) * 0.5}em` } : undefined);
+
+/** Absatzzeilen: normale Zeilen mit Umbruch, eingerückte Zeilen als eigene, eingerückte Zeile */
+function renderLines(lines: string[], keyPrefix: string): ReactNode[] {
   const out: ReactNode[] = [];
+  let inlineBefore = false;
   lines.forEach((line, idx) => {
-    if (idx > 0) out.push(<br key={`${keyPrefix}-br${idx}`} />);
-    out.push(...renderInline(line, `${keyPrefix}-l${idx}`));
+    const indent = indentOf(line);
+    const content = renderInline(line.trimStart(), `${keyPrefix}-l${idx}`);
+    if (indent > 0) {
+      out.push(
+        <span key={`${keyPrefix}-in${idx}`} className="block" style={indentStyle(indent)}>
+          {content}
+        </span>,
+      );
+      inlineBefore = false;
+    } else {
+      if (inlineBefore) out.push(<br key={`${keyPrefix}-br${idx}`} />);
+      out.push(...content);
+      inlineBefore = true;
+    }
   });
   return out;
+}
+
+interface ListItem {
+  /** Geschriebene Nummer (1., 2., 7. …) – wird übernommen statt neu durchzuzählen */
+  value?: number;
+  lines: string[];
+  sub: ListNode[];
+}
+interface ListNode {
+  ordered: boolean;
+  indent: number;
+  items: ListItem[];
+}
+
+const LIST_RE = /^(\s*)(?:([-•*])|(\d{1,9})[.)])\s+(.*)$/;
+
+function renderList(list: ListNode, kk: string): ReactNode {
+  const items = list.items.map((it, idx) => (
+    <li key={`${kk}-${idx}`} value={list.ordered ? it.value : undefined}>
+      {renderLines(it.lines, `${kk}-${idx}`)}
+      {it.sub.map((s, j) => renderList(s, `${kk}-${idx}-s${j}`))}
+    </li>
+  ));
+  return list.ordered ? <ol key={kk}>{items}</ol> : <ul key={kk}>{items}</ul>;
 }
 
 function renderTextBlocks(text: string, keyPrefix: string): ReactNode[] {
   const lines = text.split('\n');
   const out: ReactNode[] = [];
   let para: string[] = [];
-  let list: { ordered: boolean; items: string[] } | null = null;
+  /** Offene Listen von außen nach innen */
+  let stack: ListNode[] = [];
   let k = 0;
 
   const flushPara = () => {
     if (para.length) {
       const kk = `${keyPrefix}-p${k++}`;
-      out.push(<p key={kk}>{withBreaks(para, kk)}</p>);
+      out.push(<p key={kk}>{renderLines(para, kk)}</p>);
       para = [];
     }
   };
   const flushList = () => {
-    if (list) {
-      const kk = `${keyPrefix}-list${k++}`;
-      const items = list.items.map((it, idx) => <li key={`${kk}-${idx}`}>{renderInline(it, `${kk}-${idx}`)}</li>);
-      out.push(list.ordered ? <ol key={kk}>{items}</ol> : <ul key={kk}>{items}</ul>);
-      list = null;
-    }
+    if (stack.length) out.push(renderList(stack[0], `${keyPrefix}-list${k++}`));
+    stack = [];
+  };
+  const openList = (ordered: boolean, indent: number) => {
+    const list: ListNode = { ordered, indent, items: [] };
+    const parent = stack[stack.length - 1];
+    if (parent) parent.items[parent.items.length - 1].sub.push(list);
+    stack.push(list);
+    return list;
   };
 
   for (const raw of lines) {
@@ -213,7 +296,8 @@ function renderTextBlocks(text: string, keyPrefix: string): ReactNode[] {
       flushList();
       continue;
     }
-    const heading = /^(#{1,3})\s+(.*)$/.exec(line);
+    const indent = indentOf(line);
+    const heading = indent === 0 ? /^(#{1,3})\s+(.*)$/.exec(line) : null;
     if (heading) {
       flushPara();
       flushList();
@@ -223,16 +307,29 @@ function renderTextBlocks(text: string, keyPrefix: string): ReactNode[] {
       out.push(level === 1 ? <h1 key={kk}>{content}</h1> : level === 2 ? <h2 key={kk}>{content}</h2> : <h3 key={kk}>{content}</h3>);
       continue;
     }
-    const ul = /^\s*[-•]\s+(.*)$/.exec(line);
-    const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line);
-    if (ul || ol) {
+    const m = LIST_RE.exec(line);
+    if (m) {
       flushPara();
-      const ordered = Boolean(ol);
-      if (!list || list.ordered !== ordered) {
+      const ordered = m[3] !== undefined;
+      // Weniger eingerückt → zurück in die passende äußere Liste
+      while (stack.length && indent < stack[stack.length - 1].indent) stack.pop();
+      let top = stack[stack.length - 1];
+      if (top && indent === top.indent && top.ordered !== ordered) {
+        // Wechsel zwischen nummeriert und Aufzählung auf gleicher Ebene → neue Liste
+        stack.pop();
+        if (!stack.length) flushList();
+        top = openList(ordered, indent);
+      } else if (!top) {
         flushList();
-        list = { ordered, items: [] };
-      }
-      list.items.push((ul ?? ol)![1]);
+        top = openList(ordered, indent);
+      } else if (indent > top.indent) top = openList(ordered, indent);
+      top.items.push({ value: ordered ? Number(m[3]) : undefined, lines: [m[4]], sub: [] });
+      continue;
+    }
+    // Eingerückte Zeile direkt unter einem Listenpunkt gehört zu diesem Punkt
+    if (stack.length && indent > stack[0].indent) {
+      const top = stack[stack.length - 1];
+      top.items[top.items.length - 1].lines.push(line.trimStart());
       continue;
     }
     flushList();
@@ -241,6 +338,22 @@ function renderTextBlocks(text: string, keyPrefix: string): ReactNode[] {
   flushPara();
   flushList();
   return out;
+}
+
+/** Codeblock: Sprache oben rechts (angegeben oder erkannt), Färbung wie VS Code */
+function CodeBlock({ code, lang }: { code: string; lang: string }) {
+  const { html, detected } = highlightCode(code, lang);
+  const label = lang || detected;
+  return (
+    <div className="code-block" data-no-flip>
+      {label && (
+        <div className="code-lang" title={lang ? undefined : 'Automatisch erkannt – mit ```sprache festlegen'}>
+          {label}
+        </div>
+      )}
+      <pre>{html === null ? <code>{code}</code> : <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />}</pre>
+    </div>
+  );
 }
 
 interface Props {
@@ -278,14 +391,7 @@ export const MathTextRenderer = memo(function MathTextRenderer({ text, className
     };
     for (const b of codeBlocks(text)) {
       textPart(text.slice(last, b.start));
-      nodes.push(
-        <div key={`c${k++}`} className="code-block" data-no-flip>
-          {b.lang && <div className="code-lang">{b.lang}</div>}
-          <pre>
-            <code>{b.code}</code>
-          </pre>
-        </div>,
-      );
+      nodes.push(<CodeBlock key={`c${k++}`} code={b.code} lang={b.lang} />);
       last = b.end;
     }
     textPart(text.slice(last));

@@ -206,8 +206,9 @@ export function parsePlot(inner: string): { block: PlotBlock | null; error: stri
 }
 
 function pushText(blocks: CardBlock[], text: string) {
-  const t = text.trim();
-  if (t) blocks.push({ id: blockId(), type: 'text', content: t });
+  // Leerzeilen am Rand weg, Einrückung der ersten Zeile behalten
+  const t = text.replace(/^\s*\n/, '').trimEnd();
+  if (t.trim()) blocks.push({ id: blockId(), type: 'text', content: t });
 }
 
 /** Text einer Kartenseite → Blöcke (Text, Plots, Seitenumbrüche) */
