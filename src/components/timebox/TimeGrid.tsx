@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,18 +18,26 @@ import {
   TODO_DRAG_TYPE,
   atMinutes,
   fmtTime,
+  fmtDuration,
   layoutDay,
   minutesOf,
+  plannedMinutes,
   type PlacedBlock,
 } from "./timeboxUtils";
 import { isOverdue } from "./todoUtils";
 
 /** Höhe einer Stunde in der Wochenansicht (px) */
 export const HOUR_H = 52;
-/** Tagesansicht: Stundenhöhe passt sich der Fensterhöhe an, aber nie kleiner als das */
-const MIN_SPLIT_HOUR_H = 34;
+/** Höhe einer Stunde in der Tagesansicht (px) – höher, damit auch kurze Fenster lesbar sind */
+const DAY_HOUR_H = 64;
 /** Ab dieser Bewegung (px) gilt ein Mausdruck als Ziehen statt Klick */
 const DRAG_THRESHOLD = 4;
+/** Touch: so lange (ms) gedrückt halten, bis Ziehen ein Zeitfenster aufspannt statt zu scrollen */
+const LONG_PRESS_MS = 380;
+/** Touch: bewegt sich der Finger vorher weiter als das (px), wird gescrollt */
+const TOUCH_SLOP = 10;
+/** Beim Ziehen nahe am oberen/unteren Rand (px) scrollt das Raster automatisch mit */
+const AUTOSCROLL_EDGE = 56;
 /** Todo-Deadlines erscheinen als Ereignis dieser Länge (ab der Deadline-Uhrzeit) */
 const DEADLINE_MIN = 30;
 /** Kennung, mit der Todo-Deadlines im gemeinsamen Layout von den Zeitfenstern unterschieden werden */
@@ -56,8 +63,9 @@ const weekdayFmt = new Intl.DateTimeFormat("de-DE", { weekday: "short" });
 
 /**
  * Kalender-Raster für Time-Boxing.
- * - Woche: 7 Spalten à 24 Stunden (scrollbar)
- * - Tag: zweigeteilt – links 0–12 Uhr, rechts 12–24 Uhr; Stundenhöhe füllt die verfügbare Höhe
+ * - Mehrere Tage: eine Spalte pro Tag à 24 Stunden (scrollbar)
+ * - Ein Tag: eine lange Spalte mit höheren Stunden, breite Zeitfenster zeigen Uhrzeit, Titel und Beschreibung nebeneinander
+ * - Vergangene Zeit (vor der Jetzt-Linie, vergangene Tage) ist abgedunkelt
  * - Mit gedrückter Maus über eine Zeitspanne ziehen → neues Zeitfenster (wie im Apple-Kalender)
  * - Doppelklick (Maus) bzw. Tippen (Touch) in eine freie Stelle → 1-Stunden-Fenster
  * - Klick auf einen Block → bearbeiten
@@ -72,7 +80,6 @@ export function TimeGrid({
   onDropTodo,
   todos = [],
   onOpenTodo,
-  splitDay = true,
   hideDayHeading = false,
   className,
 }: {
@@ -87,29 +94,15 @@ export function TimeGrid({
   /** Todos mit Deadline werden im Raster angezeigt (erledigte nicht) */
   todos?: Todo[];
   onOpenTodo?: (t: Todo) => void;
-  /** Tagesansicht zweigeteilt (0–12 | 12–24 Uhr); false = eine durchgehende Spalte (Smartphone) */
-  splitDay?: boolean;
-  /** Kopf mit Wochentag/Datum ausblenden (z. B. wenn darüber eine Wochenleiste steht) */
+  /** Kopf mit Wochentag/Datum ausblenden (z. B. wenn darüber eine Tagesleiste steht) */
   hideDayHeading?: boolean;
   className?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const now = useNow();
   const todayKey = dayKey(now);
-  const split = days.length === 1 && splitDay;
   const singleDay = days.length === 1;
-
-  const segments: Segment[] = useMemo(
-    () =>
-      split
-        ? [
-            { day: days[0], from: 0, to: DAY_MIN / 2 },
-            { day: days[0], from: DAY_MIN / 2, to: DAY_MIN },
-          ]
-        : days.map((day) => ({ day, from: 0, to: DAY_MIN })),
-    [split, days],
-  );
-  const hours = split ? 12 : 24;
+  const hourH = singleDay ? DAY_HOUR_H : HOUR_H;
 
   // Offene Todos mit Deadline je Tag: ganztägige (ohne Uhrzeit) und mit Uhrzeit
   const { allDay, timed } = useMemo(() => {
@@ -124,81 +117,44 @@ export function TimeGrid({
   }, [todos]);
   const showAllDay = days.some((d) => allDay.has(dayKey(d)));
 
-  // Tagesansicht: 12 Stunden sollen genau in die Höhe passen (ab Mindesthöhe wird gescrollt)
-  const [hourH, setHourH] = useState(HOUR_H);
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (!split || !el) {
-      setHourH(HOUR_H);
-      return;
-    }
-    const fit = () =>
-      setHourH(Math.max(MIN_SPLIT_HOUR_H, (el.clientHeight - TOP_PAD) / 12));
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [split]);
-
-  // Beim Öffnen zur aktuellen Uhrzeit (bzw. 7 Uhr) scrollen – nur relevant, wenn nicht alles passt
+  // Beim Öffnen zur aktuellen Uhrzeit (bzw. 7 Uhr, falls heute nicht sichtbar) scrollen
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const hasToday = days.some((d) => dayKey(d) === todayKey);
-    const nowMin = minutesOf(new Date());
-    const targetMin = split
-      ? hasToday
-        ? Math.max(0, (nowMin % (DAY_MIN / 2)) - 90)
-        : 7 * 60
-      : hasToday
-        ? Math.max(0, nowMin - 90)
-        : 7 * 60;
+    const targetMin = hasToday ? Math.max(0, minutesOf(new Date()) - 90) : 7 * 60;
     el.scrollTop = (targetMin * hourH) / 60;
+    // Nur beim Öffnen und beim Wechsel Tag/Woche – beim seitlichen Durchblättern bleibt die Scrollposition
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days.length, days[0]?.getTime()]);
+  }, [days.length]);
 
-  const labelCol = split ? "3rem" : "3.5rem";
-  const cols = split
-    ? `${labelCol} minmax(0, 1fr) ${labelCol} minmax(0, 1fr)`
-    : `${labelCol} repeat(${days.length}, minmax(0, 1fr))`;
+  const labelCol = singleDay ? "3.25rem" : "3.5rem";
+  const cols = `${labelCol} repeat(${days.length}, minmax(0, 1fr))`;
 
   return (
-    <div
-      className={cn("flex min-h-0 flex-col overflow-hidden bg-card", className)}
-    >
-      {/* Tagesansicht: Wochentag + Datum mittig, wie ein Spaltenkopf der Woche */}
-      {split && (
-        <DayHeading
-          day={days[0]}
-          isToday={dayKey(days[0]) === todayKey}
-          className="border-b border-line"
-        />
-      )}
-
-      {/* Woche: Kopfzeile mit allen Tagen */}
-      {!split && !hideDayHeading && (
-        <div
-          className="grid border-b border-line"
-          style={{ gridTemplateColumns: cols }}
-        >
-          <div />
-          {days.map((d) => (
-            <DayHeading
-              key={d.toISOString()}
-              day={d}
-              isToday={dayKey(d) === todayKey}
-              className="border-l border-line"
-            />
-          ))}
-        </div>
-      )}
+    <div className={cn("flex min-h-0 flex-col overflow-hidden bg-card", className)}>
+      {!hideDayHeading &&
+        (singleDay ? (
+          // Ein Tag: große Überschrift links mit Zusammenfassung
+          <DayTitle day={days[0]} blocks={blocks} isToday={dayKey(days[0]) === todayKey} />
+        ) : (
+          <div className="grid border-b border-line" style={{ gridTemplateColumns: cols }}>
+            <div />
+            {days.map((d) => (
+              <DayHeading
+                key={d.toISOString()}
+                day={d}
+                isToday={dayKey(d) === todayKey}
+                isPast={dayKey(d) < todayKey}
+                className={cn("border-l border-line", dayKey(d) === todayKey && "bg-accent/[0.05]")}
+              />
+            ))}
+          </div>
+        ))}
 
       {/* Deadlines ohne Uhrzeit */}
       {showAllDay && (
-        <div
-          className="grid border-b border-line"
-          style={{ gridTemplateColumns: split ? `${labelCol} minmax(0, 1fr)` : cols }}
-        >
+        <div className="grid border-b border-line" style={{ gridTemplateColumns: cols }}>
           <div className="flex items-start justify-end py-1.5 pr-2 text-muted" title="Deadlines (ganztägig)">
             <Flag size={12} />
           </div>
@@ -219,52 +175,55 @@ export function TimeGrid({
       )}
 
       {/* Stunden-Raster */}
-      <div
-        ref={scrollRef}
-        className="relative min-h-0 flex-1 overflow-y-auto scrollbar-thin"
-      >
-        <div
-          className="grid"
-          style={{ gridTemplateColumns: cols, height: TOP_PAD + hours * hourH }}
-        >
-          {segments.map((s, i) => {
-            const column = (
+      <div ref={scrollRef} data-grid-scroll className="relative min-h-0 flex-1 overflow-y-auto scrollbar-thin">
+        <div className="grid" style={{ gridTemplateColumns: cols, height: TOP_PAD + 24 * hourH }}>
+          <TimeLabels from={0} to={DAY_MIN} hourH={hourH} divider={false} />
+          {days.map((day) => {
+            const key = dayKey(day);
+            return (
               <DayColumn
-                key={`${s.day.toISOString()}-${s.from}`}
-                segment={s}
+                key={day.toISOString()}
+                segment={{ day, from: 0, to: DAY_MIN }}
                 hourH={hourH}
                 blocks={blocks}
-                nowMin={dayKey(s.day) === todayKey ? minutesOf(now) : null}
-                preview={
-                  preview && dayKey(preview.day) === dayKey(s.day)
-                    ? preview
-                    : null
-                }
+                nowMin={key === todayKey ? minutesOf(now) : null}
+                pastUntil={key < todayKey ? DAY_MIN : key === todayKey ? minutesOf(now) : 0}
+                highlight={!singleDay && key === todayKey}
+                preview={preview && dayKey(preview.day) === key ? preview : null}
                 onSelectRange={onSelectRange}
                 onOpenBlock={onOpenBlock}
                 onDropTodo={onDropTodo}
-                todos={timed.get(dayKey(s.day)) ?? []}
+                todos={timed.get(key) ?? []}
                 onOpenTodo={onOpenTodo}
                 compact={!singleDay}
               />
             );
-            // Tag: jede Hälfte hat ihre eigene Zeitleiste; Woche: eine gemeinsame vorne
-            if (split || i === 0) {
-              return [
-                <TimeLabels
-                  key={`l-${s.from}`}
-                  from={s.from}
-                  to={s.to}
-                  hourH={hourH}
-                  divider={i > 0}
-                />,
-                column,
-              ];
-            }
-            return column;
           })}
         </div>
       </div>
+    </div>
+  );
+}
+
+const dayTitleFmt = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long" });
+
+/** Tagesansicht: Wochentag + Datum groß links, darunter Anzahl Zeitfenster und verplante Zeit */
+function DayTitle({ day, blocks, isToday }: { day: Date; blocks: TimeBlock[]; isToday: boolean }) {
+  const count = useMemo(() => layoutDay(blocks, day).length, [blocks, day]);
+  const planned = useMemo(() => plannedMinutes(blocks, day), [blocks, day]);
+  return (
+    <div className="flex items-center gap-3 border-b border-line px-4 py-3">
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-[1.125rem] font-semibold tracking-[-0.02em] text-ink">{dayTitleFmt.format(day)}</h2>
+        <p className="text-[0.8125rem] text-muted">
+          {count === 0
+            ? "Noch nichts geplant"
+            : `${count} Zeitfenster · ${fmtDuration(planned)} verplant`}
+        </p>
+      </div>
+      {isToday && (
+        <span className="shrink-0 rounded-full bg-accent/15 px-2.5 py-1 text-[0.75rem] font-semibold text-accent-fg">Heute</span>
+      )}
     </div>
   );
 }
@@ -273,26 +232,33 @@ export function TimeGrid({
 function DayHeading({
   day,
   isToday,
+  isPast = false,
   className,
 }: {
   day: Date;
   isToday: boolean;
+  isPast?: boolean;
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col items-center gap-0.5 py-2", className)}>
+    <div className={cn("flex flex-col items-center gap-1 py-2.5", className)}>
       <span
         className={cn(
-          "text-[0.6875rem] uppercase tracking-wide",
+          "text-[0.6563rem] font-semibold uppercase tracking-[0.08em]",
           isToday ? "text-accent-fg" : "text-muted",
+          isPast && "opacity-60",
         )}
       >
-        {weekdayFmt.format(day)}
+        {weekdayFmt.format(day).replace(".", "")}
       </span>
       <span
         className={cn(
-          "flex h-7 min-w-7 items-center justify-center rounded-full px-1 text-[0.9375rem] font-semibold tabular-nums",
-          isToday ? "bg-accent text-accent-ink" : "text-ink",
+          "flex h-8 min-w-8 items-center justify-center rounded-full px-1.5 text-[1rem] font-semibold tabular-nums tracking-[-0.01em]",
+          isToday
+            ? "bg-accent text-accent-ink shadow-[0_4px_14px_-6px_color-mix(in_srgb,var(--color-brand)_70%,transparent)]"
+            : isPast
+              ? "text-ink/45"
+              : "text-ink",
         )}
       >
         {day.getDate()}
@@ -323,7 +289,7 @@ function TimeLabels({
           <span
             key={i}
             className={cn(
-              "absolute right-2 text-[0.6875rem] tabular-nums text-muted",
+              "absolute right-2 text-[0.6563rem] font-medium tabular-nums text-muted/80",
               "-translate-y-1/2",
             )}
             style={{ top: i * hourH }}
@@ -341,6 +307,8 @@ function DayColumn({
   hourH,
   blocks,
   nowMin,
+  pastUntil,
+  highlight,
   preview,
   onSelectRange,
   onOpenBlock,
@@ -353,6 +321,10 @@ function DayColumn({
   hourH: number;
   blocks: TimeBlock[];
   nowMin: number | null;
+  /** Bis zu dieser Minute ist die Zeit vergangen und wird abgedunkelt (0 = nichts, DAY_MIN = ganzer Tag) */
+  pastUntil: number;
+  /** Spalte dezent hervorheben (heute in der Wochenansicht) */
+  highlight: boolean;
   preview: Range | null;
   onSelectRange: (r: Range) => void;
   onOpenBlock: (b: TimeBlock) => void;
@@ -393,7 +365,60 @@ function DayColumn({
     current: number;
     y0: number;
     moved: boolean;
+    /** per langem Drücken (Touch) gestartet */
+    touch: boolean;
   } | null>(null);
+  const dragging = useRef(false);
+  dragging.current = drag !== null;
+  /** Letzte Finger-/Mausposition während des Ziehens (für das automatische Scrollen) */
+  const lastY = useRef(0);
+  const pressTimer = useRef<number>();
+  /** Nach einem Touch-Ziehen: das Loslassen nicht als Wischen (Tageswechsel) werten */
+  const suppressSwipe = useRef(false);
+
+  // Touch-Ziehen: Scrollen der Seite unterdrücken (nur mit nicht-passivem Listener möglich)
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onTouchMove = (e: TouchEvent) => {
+      if (dragging.current && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => {
+      el.removeEventListener("touchmove", onTouchMove);
+      window.clearTimeout(pressTimer.current);
+    };
+  }, []);
+
+  // Beim Ziehen nahe am Rand des Rasters automatisch weiterscrollen
+  const isDragging = drag !== null;
+  useEffect(() => {
+    if (!isDragging) return;
+    const scroller = ref.current?.closest<HTMLElement>("[data-grid-scroll]");
+    if (!scroller) return;
+    let raf = 0;
+    const tick = () => {
+      const rect = scroller.getBoundingClientRect();
+      const y = lastY.current;
+      const speed =
+        y < rect.top + AUTOSCROLL_EDGE
+          ? -Math.ceil((rect.top + AUTOSCROLL_EDGE - y) / 6)
+          : y > rect.bottom - AUTOSCROLL_EDGE
+            ? Math.ceil((y - (rect.bottom - AUTOSCROLL_EDGE)) / 6)
+            : 0;
+      if (speed) {
+        const before = scroller.scrollTop;
+        scroller.scrollTop += speed;
+        if (scroller.scrollTop !== before) {
+          setDrag((d) => (d ? { ...d, current: minuteAt(y), moved: true } : d));
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDragging]);
   /** Startminute, während ein Todo über diese Spalte gezogen wird */
   const [dropMin, setDropMin] = useState<number | null>(null);
   const tap = useRef<{ min: number; x: number; y: number; t: number } | null>(
@@ -440,42 +465,71 @@ function DayColumn({
     if (e.button !== 0 || (e.target as HTMLElement).closest("[data-block]"))
       return;
     const min = minuteAt(e.clientY);
+    lastY.current = e.clientY;
     if (e.pointerType === "touch") {
-      // Touch: Ziehen scrollt – ein kurzes Tippen legt ein Fenster an
+      // Touch: kurzes Tippen → 1-Stunden-Fenster; Ziehen scrollt;
+      // gedrückt halten → Fenster erscheint und lässt sich durch Ziehen auf die gewünschte Länge bringen
       tap.current = { min, x: e.clientX, y: e.clientY, t: performance.now() };
+      const pointerId = e.pointerId;
+      const target = e.currentTarget;
+      window.clearTimeout(pressTimer.current);
+      pressTimer.current = window.setTimeout(() => {
+        const t = tap.current;
+        tap.current = null;
+        if (!t) return;
+        try {
+          target.setPointerCapture(pointerId);
+        } catch {
+          /* Finger schon weg */
+        }
+        navigator.vibrate?.(12);
+        suppressSwipe.current = true;
+        setDrag({ anchor: t.min, current: t.min, y0: t.y, moved: false, touch: true });
+      }, LONG_PRESS_MS);
       return;
     }
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    setDrag({ anchor: min, current: min, y0: e.clientY, moved: false });
+    setDrag({ anchor: min, current: min, y0: e.clientY, moved: false, touch: false });
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    lastY.current = e.clientY;
+    const t = tap.current;
+    // Vor Ablauf des langen Drückens bewegt → es wird gescrollt, kein Fenster
+    if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) > TOUCH_SLOP) {
+      tap.current = null;
+      window.clearTimeout(pressTimer.current);
+    }
     if (!drag) return;
-    const moved = drag.moved || Math.abs(e.clientY - drag.y0) > DRAG_THRESHOLD;
+    const moved = drag.moved || Math.abs(e.clientY - drag.y0) > (drag.touch ? TOUCH_SLOP : DRAG_THRESHOLD);
     setDrag({ ...drag, current: minuteAt(e.clientY), moved });
   };
 
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === "touch") {
-      const t = tap.current;
-      tap.current = null;
-      if (
-        t &&
-        Math.hypot(e.clientX - t.x, e.clientY - t.y) < 10 &&
-        performance.now() - t.t < 400
-      ) {
+    window.clearTimeout(pressTimer.current);
+    const t = tap.current;
+    tap.current = null;
+    if (e.pointerType === "touch" && !drag) {
+      if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) < TOUCH_SLOP && performance.now() - t.t < LONG_PRESS_MS) {
         onSelectRange({ day, ...hourAt(t.min) });
       }
       return;
     }
     if (!drag) return;
-    if (drag.moved)
-      onSelectRange({ day, ...rangeOf(drag.anchor, drag.current) });
+    if (drag.moved) onSelectRange({ day, ...rangeOf(drag.anchor, drag.current) });
+    // Lange gedrückt, aber nicht gezogen → 1-Stunden-Fenster an der Stelle
+    else if (drag.touch) onSelectRange({ day, ...hourAt(drag.anchor) });
     setDrag(null);
   };
 
-  const dragRange = drag?.moved ? rangeOf(drag.anchor, drag.current) : null;
+  const dragRange = drag
+    ? drag.moved
+      ? rangeOf(drag.anchor, drag.current)
+      : drag.touch
+        ? hourAt(drag.anchor)
+        : null
+    : null;
   const previewRange =
     preview && preview.endMin > from && preview.startMin < to ? preview : null;
   const shownPreview =
@@ -486,10 +540,10 @@ function DayColumn({
       : null);
 
   return (
-    <div className="border-l border-line" style={{ paddingTop: TOP_PAD }}>
+    <div className={cn("border-l border-line", highlight && "bg-accent/[0.035]")} style={{ paddingTop: TOP_PAD }}>
       <div
         ref={ref}
-        className="relative h-full cursor-crosshair select-none"
+        className="relative h-full cursor-crosshair select-none [-webkit-touch-callout:none]"
         style={{
           // Stundenlinien (durchgezogen) und halbe Stunden (dezent)
           backgroundImage: `linear-gradient(to bottom, var(--color-border) 1px, transparent 1px),
@@ -500,8 +554,19 @@ function DayColumn({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={() => {
+          window.clearTimeout(pressTimer.current);
           setDrag(null);
           tap.current = null;
+        }}
+        // Langes Drücken: kein Kontextmenü (Android) bzw. keine Lupe/Callout (iOS)
+        onContextMenu={(e) => {
+          if (dragging.current || tap.current) e.preventDefault();
+        }}
+        onTouchEnd={(e) => {
+          if (suppressSwipe.current) {
+            suppressSwipe.current = false;
+            e.stopPropagation();
+          }
         }}
         onDragOver={(e) => {
           if (!onDropTodo || !e.dataTransfer.types.includes(TODO_DRAG_TYPE)) return;
@@ -559,14 +624,23 @@ function DayColumn({
           </div>
         )}
 
+        {/* Vergangene Zeit abdunkeln (über den Blöcken, damit auch sie zurücktreten) */}
+        {pastUntil > from && (
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 z-[15] bg-app/45"
+            style={{ height: (Math.min(pastUntil, to) - from) * pxPerMin }}
+            aria-hidden
+          />
+        )}
+
         {nowMin !== null && nowMin >= from && nowMin < to && (
           <div
             className="pointer-events-none absolute inset-x-0 z-30"
             style={{ top: (nowMin - from) * pxPerMin }}
             aria-hidden
           >
-            <div className="relative h-0.5 bg-danger">
-              <span className="absolute -left-1 -top-[3px] h-2 w-2 rounded-full bg-danger" />
+            <div className="relative h-0.5 bg-danger shadow-[0_0_6px_color-mix(in_srgb,var(--color-danger)_60%,transparent)]">
+              <span className="absolute -left-[5px] -top-1 h-2.5 w-2.5 rounded-full bg-danger ring-2 ring-card" />
             </div>
           </div>
         )}
@@ -589,25 +663,30 @@ function BlockView({
   const { block, startMin, endMin, lane, lanes } = placed;
   const { top, height } = pos;
   const short = height < 34;
+  // Tagesansicht ohne Überschneidung: genug Breite für Uhrzeit, Titel und Beschreibung nebeneinander
+  const wide = !compact && lanes === 1;
   return (
     <button
       type="button"
       data-block
       onClick={onOpen}
       title={`${block.title} · ${fmtTime(startMin)} – ${fmtTime(endMin)}`}
-      className="absolute z-10 flex overflow-hidden rounded-lg text-left transition-[filter] hover:brightness-110"
+      className="absolute z-10 flex overflow-hidden rounded-[10px] text-left transition-[filter,transform] hover:brightness-110 active:scale-[0.98]"
       style={{
         top: top + 1,
         height: Math.max(height - 2, 14),
         left: `calc(${(lane / lanes) * 100}% + 2px)`,
         width: `calc(${100 / lanes}% - 4px)`,
-        background: `color-mix(in srgb, ${block.color} 24%, var(--color-surface))`,
-        borderLeft: `3px solid ${block.color}`,
+        background: `linear-gradient(135deg, color-mix(in srgb, ${block.color} 30%, var(--color-surface)), color-mix(in srgb, ${block.color} 18%, var(--color-surface)))`,
+        boxShadow: `inset 3px 0 0 ${block.color}, inset 0 0 0 1px color-mix(in srgb, ${block.color} 22%, transparent)`,
       }}
     >
+      {wide ? (
+        <WideBlockContent placed={placed} height={height} short={short} />
+      ) : (
       <div
         className={cn(
-          "min-w-0 flex-1 px-1.5",
+          "min-w-0 flex-1 pl-2 pr-1.5",
           short ? "flex items-center gap-1.5 py-0" : "py-1",
         )}
       >
@@ -633,7 +712,49 @@ function BlockView({
           </div>
         )}
       </div>
+      )}
     </button>
+  );
+}
+
+/**
+ * Tagesansicht (breite Spalte): Uhrzeit links, daneben Icon + Titel und Beschreibung, rechts die Dauer.
+ * Kurze Fenster: alles in einer Zeile.
+ */
+function WideBlockContent({ placed, height, short }: { placed: PlacedBlock; height: number; short: boolean }) {
+  const { block, startMin, endMin } = placed;
+  // So viele Zeilen Beschreibung passen unter den Titel
+  const descLines = Math.max(0, Math.floor((height - 30) / 16));
+  return (
+    <div className={cn("flex min-w-0 flex-1 gap-3 pl-3 pr-2.5", short ? "items-center" : "items-start py-1.5")}>
+      <span className="w-[5.75rem] shrink-0 text-[0.75rem] font-medium leading-5 tabular-nums text-ink/70">
+        {fmtTime(startMin)} – {fmtTime(endMin)}
+      </span>
+      <div className={cn("min-w-0 flex-1", short && "flex items-center gap-2")}>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <EntityIcon icon={block.icon} fallback="task" size={15} className="shrink-0" />
+          <span className="truncate text-[0.8125rem] font-semibold leading-5 text-ink">{block.title}</span>
+        </div>
+        {block.description &&
+          (short ? (
+            <span className="min-w-0 truncate text-[0.75rem] text-ink/60">{block.description}</span>
+          ) : (
+            descLines > 0 && (
+              <p
+                className="mt-0.5 overflow-hidden whitespace-pre-line text-[0.75rem] leading-4 text-ink/60"
+                style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: descLines }}
+              >
+                {block.description}
+              </p>
+            )
+          ))}
+      </div>
+      {!short && (
+        <span className="hidden shrink-0 rounded-full bg-ink/[0.07] px-2 text-[0.6875rem] sm:inline font-medium leading-5 tabular-nums text-ink/70">
+          {fmtDuration(endMin - startMin)}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -761,7 +882,7 @@ function TodoChip({
 }
 
 /** Aktuelle Zeit, regelmäßig aktualisiert (für die Jetzt-Linie) */
-function useNow(): Date {
+export function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 30_000);

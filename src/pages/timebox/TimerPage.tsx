@@ -160,8 +160,8 @@ function PomodoroCard({ color }: { color: string }) {
 }
 
 /**
- * Ziffernblatt: 60 Striche wie bei einer Uhr (verbleibende Zeit leuchtet),
- * darin ein leuchtender Fortschrittsbogen mit Knopf am Ende.
+ * Ziffernblatt: schlichter Ring – der Bogen zeigt die Restzeit und endet oben; sein Anfang läuft im Uhrzeigersinn ab (mit Knubbel),
+ * bei jedem Viertel ein Strich quer über den Ring (etwas länger als die Ringbreite).
  */
 function Dial({
   fraction,
@@ -175,68 +175,61 @@ function Dial({
   children: ReactNode;
 }) {
   const f = Math.min(1, Math.max(0, fraction));
-  const R = 116;
+  const R = 140;
   const C = 2 * Math.PI * R;
-  const knob = f * 2 * Math.PI - Math.PI / 2;
-  const litTicks = Math.ceil(f * 60 - 1e-6);
+  /** Winkel des ablaufenden Endes (oben = −90°, im Uhrzeigersinn) */
+  const knob = (1 - f) * 2 * Math.PI - Math.PI / 2;
 
   return (
     <div className="relative aspect-square w-full max-w-[16.5rem]">
       <svg viewBox="0 0 320 320" className="h-full w-full">
-        {/* Uhr-Striche */}
-        {Array.from({ length: 60 }, (_, i) => {
-          const a = (i / 60) * 2 * Math.PI - Math.PI / 2;
-          const major = i % 5 === 0;
-          const r1 = major ? 140 : 145;
-          const r2 = 153;
-          const lit = i < litTicks;
-          return (
-            <line
-              key={i}
-              x1={160 + r1 * Math.cos(a)}
-              y1={160 + r1 * Math.sin(a)}
-              x2={160 + r2 * Math.cos(a)}
-              y2={160 + r2 * Math.sin(a)}
-              stroke={lit ? color : 'var(--color-border)'}
-              strokeOpacity={lit ? (major ? 1 : 0.7) : 1}
-              strokeWidth={major ? 3 : 1.6}
-              strokeLinecap="round"
-              style={{ transition: 'stroke 0.3s' }}
-            />
-          );
-        })}
-
-        {/* Innenfläche */}
-        <circle cx="160" cy="160" r="128" fill="color-mix(in srgb, var(--color-text) 3%, transparent)" />
         {/* Spur */}
-        <circle cx="160" cy="160" r={R} fill="none" stroke="var(--color-border)" strokeWidth="10" />
-        {/* Restzeit-Bogen (startet oben, läuft im Uhrzeigersinn) */}
+        <circle cx="160" cy="160" r={R} fill="none" stroke="var(--color-border)" strokeWidth="8" />
+        {/* Restzeit-Bogen */}
         <circle
           cx="160"
           cy="160"
           r={R}
           fill="none"
           stroke={color}
-          strokeWidth="10"
+          strokeWidth="8"
           strokeLinecap="round"
           strokeDasharray={C}
-          strokeDashoffset={C * (1 - f)}
+          // Bogen reicht vom ablaufenden Ende bis oben (12 Uhr); das Ende wandert im Uhrzeigersinn
+          strokeDashoffset={-C * (1 - f)}
           transform="rotate(-90 160 160)"
           style={{
             transition: 'stroke-dashoffset 0.25s linear, stroke 0.3s',
-            filter: `drop-shadow(0 0 ${running ? 4 : 2}px color-mix(in srgb, ${color} 45%, transparent))`,
+            filter: running ? `drop-shadow(0 0 3px color-mix(in srgb, ${color} 40%, transparent))` : undefined,
           }}
         />
-        {/* Knopf am Bogenende */}
+        {/* Viertel-Markierungen auf dem Ring */}
+        {[0, 1, 2, 3].map((q) => {
+          const a = (q / 4) * 2 * Math.PI - Math.PI / 2;
+          return (
+            <line
+              key={q}
+              x1={160 + (R - 8) * Math.cos(a)}
+              y1={160 + (R - 8) * Math.sin(a)}
+              x2={160 + (R + 8) * Math.cos(a)}
+              y2={160 + (R + 8) * Math.sin(a)}
+              stroke={color}
+              strokeWidth="4.5"
+              style={{ transition: 'stroke 0.3s' }}
+              strokeLinecap="round"
+            />
+          );
+        })}
+        {/* Knubbel am ablaufenden Ende */}
         {f > 0.002 && (
           <circle
             cx={160 + R * Math.cos(knob)}
             cy={160 + R * Math.sin(knob)}
-            r="8.5"
-            fill="var(--color-surface)"
-            stroke={color}
-            strokeWidth="4"
-            style={{ transition: 'cx 0.25s linear, cy 0.25s linear' }}
+            r="7"
+            fill={color}
+            stroke="var(--color-surface)"
+            strokeWidth="2.5"
+            style={{ transition: 'cx 0.25s linear, cy 0.25s linear, fill 0.3s' }}
           />
         )}
       </svg>

@@ -31,6 +31,13 @@ export function atMinutes(day: Date, min: number): Date {
   return d;
 }
 
+/** Tag um n Tage verschieben (kalendarisch, auch über Sommer-/Winterzeitwechsel korrekt), Ergebnis um 0:00 */
+export function shiftDays(d: Date, n: number): Date {
+  const x = startOfDay(d);
+  x.setDate(x.getDate() + n);
+  return x;
+}
+
 /** Montag der Woche */
 export function startOfWeek(d: Date): Date {
   const x = startOfDay(d);
@@ -90,3 +97,39 @@ export function layoutDay(blocks: TimeBlock[], day: Date): PlacedBlock[] {
 
 /** Drag & Drop: MIME-Typ, unter dem ein Todo (id + Titel als JSON) ins Raster gezogen wird */
 export const TODO_DRAG_TYPE = 'application/x-qubitmind-todo';
+
+/** Belegte Spannen eines Tages (Minuten), überlappende zusammengefasst und sortiert */
+export function busySpans(blocks: TimeBlock[], day: Date): Array<[number, number]> {
+  const spans = layoutDay(blocks, day)
+    .map((p): [number, number] => [p.startMin, p.endMin])
+    .sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const [s, e] of spans) {
+    const last = merged[merged.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
+  }
+  return merged;
+}
+
+/** Verplante Minuten eines Tages (Überschneidungen nur einmal gezählt) */
+export const plannedMinutes = (blocks: TimeBlock[], day: Date) =>
+  busySpans(blocks, day).reduce((sum, [s, e]) => sum + e - s, 0);
+
+/** Freie Lücken eines Tages zwischen from und to (Minuten), mindestens minLen lang */
+export function freeSlots(blocks: TimeBlock[], day: Date, from: number, to: number, minLen = 30): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  let cursor = from;
+  for (const [s, e] of busySpans(blocks, day)) {
+    if (e <= cursor) continue;
+    if (s >= to) break;
+    if (s - cursor >= minLen) out.push([cursor, s]);
+    cursor = Math.max(cursor, e);
+  }
+  if (to - cursor >= minLen) out.push([cursor, to]);
+  return out;
+}
+
+const hoursFmt = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+/** Minuten als „1,5 h“ bzw. „45 min“ */
+export const fmtDuration = (min: number) => (min < 60 ? `${Math.round(min)} min` : `${hoursFmt.format(min / 60)} h`);
