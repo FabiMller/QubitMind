@@ -8,6 +8,8 @@ import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Field, Input, Textarea, inputClass } from '../ui/Field';
 import { cn } from '../../utils/cn';
+import { DeadlineField } from '../library/Deadline';
+import { inheritedDeadline } from '../../utils/deadline';
 
 interface Props {
   open: boolean;
@@ -24,6 +26,7 @@ export function DeckFormModal({ open, onClose, deck, defaultFolderId = null, onS
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState('');
   const [folderId, setFolderId] = useState<string | null>(null);
+  const [deadline, setDeadline] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [newPerDay, setNewPerDay] = useState(DEFAULT_DECK_SETTINGS.newCardsPerDay);
   const [maxReviews, setMaxReviews] = useState(DEFAULT_DECK_SETTINGS.maxReviewsPerDay);
@@ -39,6 +42,7 @@ export function DeckFormModal({ open, onClose, deck, defaultFolderId = null, onS
     setDescription(deck?.description ?? '');
     setTags(deck?.tags.join(', ') ?? '');
     setFolderId(deck ? deck.folder_id : defaultFolderId);
+    setDeadline(deck?.deadline ?? null);
     const s = deck?.settings ?? DEFAULT_DECK_SETTINGS;
     setNewPerDay(s.newCardsPerDay);
     setMaxReviews(s.maxReviewsPerDay);
@@ -54,6 +58,7 @@ export function DeckFormModal({ open, onClose, deck, defaultFolderId = null, onS
       icon,
       description: description.trim(),
       folder_id: folderId,
+      deadline,
       tags: tags.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean),
       settings: {
         newCardsPerDay: Math.max(0, Math.round(newPerDay)),
@@ -104,6 +109,8 @@ export function DeckFormModal({ open, onClose, deck, defaultFolderId = null, onS
             <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="chemie, klausur" />
           </Field>
         </div>
+
+        <DeadlineField value={deadline} onChange={setDeadline} inherited={folders ? inheritedDeadline(folders, folderId) : null} />
 
         <button
           type="button"

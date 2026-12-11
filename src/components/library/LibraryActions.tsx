@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import type { Deck, Folder } from '../../types/models';
+import type { Card, Deck, Folder } from '../../types/models';
 import { useRepository, useRepoQuery } from '../../services/repository/RepositoryProvider';
 import { buildTree, descendantIds, flattenFolders } from '../../utils/folderTree';
+import { inheritedDeadline } from '../../utils/deadline';
 import { FolderFormModal } from './FolderFormModal';
 import { MoveDialog } from './MoveDialog';
 import { ExportDeckModal, type ExportTarget } from './ExportDeckModal';
@@ -22,6 +23,8 @@ interface LibraryActionsValue {
   exportDeck: (deck: Deck) => void;
   /** Export-Dialog für alle Decks eines Ordners (je Deck eine Überschrift) */
   exportFolder: (folder: Folder) => void;
+  /** Stern setzen bzw. entfernen */
+  toggleStar: (item: { kind: 'deck'; item: Deck } | { kind: 'folder'; item: Folder } | { kind: 'card'; item: Card }) => Promise<void>;
   /** Öffnet den Verschieben-Dialog */
   move: (item: LibraryItem) => void;
   /** Direktes Verschieben (Drag & Drop) – false bei ungültigem Ziel */
@@ -100,6 +103,17 @@ export function LibraryActionsProvider({ children }: { children: ReactNode }) {
     [repo, media, invalidate, location.pathname, navigate],
   );
 
+  const toggleStar = useCallback<LibraryActionsValue['toggleStar']>(
+    async (t) => {
+      const starred_at = t.item.starred_at ? null : new Date().toISOString();
+      if (t.kind === 'deck') await repo.updateDeck(t.item.id, { starred_at });
+      else if (t.kind === 'folder') await repo.updateFolder(t.item.id, { starred_at });
+      else await repo.updateCard(t.item.id, { starred_at });
+      invalidate();
+    },
+    [repo, invalidate],
+  );
+
   const value = useMemo<LibraryActionsValue>(
     () => ({
       newFolder: (parentId) => setFolderForm({ folder: null, parentId }),
@@ -110,10 +124,11 @@ export function LibraryActionsProvider({ children }: { children: ReactNode }) {
       deleteDeck,
       exportDeck: (deck) => setExporting({ kind: 'deck', deck }),
       exportFolder: (folder) => setExporting({ kind: 'folder', folder }),
+      toggleStar,
       move: setMoving,
       moveTo,
     }),
-    [deleteFolder, deleteDeck, moveTo],
+    [deleteFolder, deleteDeck, moveTo, toggleStar],
   );
 
   const tree = useMemo(() => buildTree(folders, decks), [folders, decks]);
@@ -139,12 +154,13 @@ export function LibraryActionsProvider({ children }: { children: ReactNode }) {
         onClose={() => setFolderForm(null)}
         folder={folderForm?.folder}
         parentName={folderForm?.parentId ? folders.find((f) => f.id === folderForm.parentId)?.name : null}
-        onSubmit={async (name, icon) => {
+        inherited={folderForm ? inheritedDeadline(folders, folderForm.parentId) : null}
+        onSubmit={async (name, icon, deadline) => {
           if (!folderForm) return;
           if (folderForm.folder) {
-            await repo.updateFolder(folderForm.folder.id, { name, icon });
+            await repo.updateFolder(folderForm.folder.id, { name, icon, deadline });
           } else {
-            const f = await repo.createFolder({ name, icon, parent_id: folderForm.parentId });
+            const f = await repo.createFolder({ name, icon, deadline, parent_id: folderForm.parentId });
             navigate(`/folder/${f.id}`);
           }
           invalidate();

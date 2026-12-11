@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { BarChart3, ChevronRight, FolderPlus, Home, Layers, Library, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, type LucideIcon } from 'lucide-react';
+import { BarChart3, ChevronRight, FolderPlus, Home, Layers, Library, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Star, type LucideIcon } from 'lucide-react';
+import { DeadlineBadge } from '../library/Deadline';
 import { EntityIcon } from '../icons/EntityIcon';
 import { useLibrary } from '../../hooks/useDeckOverview';
 import type { DeckStats } from '../../utils/deckStats';
@@ -440,6 +441,8 @@ function TreeFolder({
         >
           <EntityIcon icon={node.folder.icon} fallback={isOpen ? 'folder-open' : 'folder'} size={16} className={cn('shrink-0', !node.folder.icon && 'opacity-70')} />
           <span className="truncate">{node.folder.name}</span>
+          {node.folder.starred_at && <Star size={11} className="shrink-0 fill-amber-400 text-amber-400" aria-label="Markiert" />}
+          {node.folder.deadline && <DeadlineBadge iconOnly deadline={{ date: node.folder.deadline }} className="shrink-0" />}
         </NavLink>
       </div>
       {isOpen && (
@@ -474,6 +477,8 @@ function TreeDeck({ deck, depth, stats }: { deck: Deck; depth: number; stats?: D
       >
         <EntityIcon icon={deck.icon} fallback="deck" size={15} className={cn('shrink-0', !deck.icon && 'opacity-60')} />
         <span className="min-w-0 flex-1 truncate">{deck.title}</span>
+        {deck.starred_at && <Star size={11} className="shrink-0 fill-amber-400 text-amber-400" aria-label="Markiert" />}
+        {deck.deadline && <DeadlineBadge iconOnly deadline={{ date: deck.deadline }} className="shrink-0" />}
         {due > 0 && (
           <span className="rounded-full bg-accent px-1.5 text-[0.6875rem] font-medium tabular-nums text-accent-ink">{due}</span>
         )}

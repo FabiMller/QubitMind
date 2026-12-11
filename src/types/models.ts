@@ -28,6 +28,10 @@ export interface Folder {
   parent_id: UUID | null;
   name: string;
   icon?: IconValue | null;
+  /** Mit Stern markiert (Zeitpunkt) – markierte stehen in Listen oben und auf der Karteikarten-Startseite */
+  starred_at?: ISODateString | null;
+  /** Deadline als Tag (YYYY-MM-DD) – leer = vom Überordner erben; siehe utils/deadline.ts */
+  deadline?: string | null;
   created_at: ISODateString;
   updated_at: ISODateString;
 }
@@ -42,6 +46,10 @@ export interface Deck {
   description: string;
   tags: string[];
   settings: DeckSettings;
+  /** Mit Stern markiert (Zeitpunkt) */
+  starred_at?: ISODateString | null;
+  /** Deadline als Tag (YYYY-MM-DD) – leer = vom Ordner erben */
+  deadline?: string | null;
   created_at: ISODateString;
   updated_at: ISODateString;
 }
@@ -110,6 +118,8 @@ export interface Card {
   srs_state: SrsState;
   /** Eigene Reihenfolge im Deck (per Drag & Drop) – fehlt sie, zählt der Erstellungszeitpunkt; siehe utils/cardOrder.ts */
   position?: number;
+  /** Mit Stern markiert (Zeitpunkt) */
+  starred_at?: ISODateString | null;
   created_at: ISODateString;
   updated_at: ISODateString;
 }
@@ -144,18 +154,18 @@ export interface ImportPreset {
 /* ---------- Eingabetypen für das Repository ---------- */
 
 export type NewDeckInput = Pick<Deck, 'title'> &
-  Partial<Pick<Deck, 'description' | 'tags' | 'settings' | 'user_id' | 'folder_id' | 'icon'>>;
+  Partial<Pick<Deck, 'description' | 'tags' | 'settings' | 'user_id' | 'folder_id' | 'icon' | 'deadline'>>;
 
-export type DeckPatch = Partial<Pick<Deck, 'title' | 'description' | 'tags' | 'settings' | 'folder_id' | 'icon'>>;
+export type DeckPatch = Partial<Pick<Deck, 'title' | 'description' | 'tags' | 'settings' | 'folder_id' | 'icon' | 'starred_at' | 'deadline'>>;
 
-export type NewFolderInput = Pick<Folder, 'name'> & Partial<Pick<Folder, 'parent_id' | 'user_id' | 'icon'>>;
+export type NewFolderInput = Pick<Folder, 'name'> & Partial<Pick<Folder, 'parent_id' | 'user_id' | 'icon' | 'deadline'>>;
 
-export type FolderPatch = Partial<Pick<Folder, 'name' | 'parent_id' | 'icon'>>;
+export type FolderPatch = Partial<Pick<Folder, 'name' | 'parent_id' | 'icon' | 'starred_at' | 'deadline'>>;
 
 export type NewCardInput = Pick<Card, 'deck_id' | 'front_blocks' | 'back_blocks'> &
   Partial<Pick<Card, 'tags' | 'srs_state'>>;
 
-export type CardPatch = Partial<Pick<Card, 'front_blocks' | 'back_blocks' | 'tags' | 'srs_state' | 'deck_id' | 'position'>>;
+export type CardPatch = Partial<Pick<Card, 'front_blocks' | 'back_blocks' | 'tags' | 'srs_state' | 'deck_id' | 'position' | 'starred_at'>>;
 
 export type NewReviewLogInput = Omit<ReviewLog, 'id' | 'reviewed_at'> & { reviewed_at?: ISODateString };
 

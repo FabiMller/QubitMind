@@ -1,4 +1,5 @@
 import type { Deck, Folder, IconValue } from '../types/models';
+import { comparePriority, deadlineIndex } from './deadline';
 
 export interface FolderNode {
   folder: Folder;
@@ -12,10 +13,13 @@ export interface LibraryTree {
   byId: Map<string, FolderNode>;
 }
 
-const byName = (a: Folder, b: Folder) => a.name.localeCompare(b.name, 'de');
-const byTitle = (a: Deck, b: Deck) => a.title.localeCompare(b.title, 'de');
-
 export function buildTree(folders: Folder[], decks: Deck[]): LibraryTree {
+  // Reihenfolge: Deadline (inkl. geerbter) zuerst, dann markiert, dann alphabetisch – siehe utils/deadline.ts
+  const deadlines = deadlineIndex(folders, decks);
+  const now = new Date();
+  const prio = (x: { id: string; starred_at?: string | null }) => ({ deadline: deadlines.get(x.id), starred: !!x.starred_at });
+  const byName = (a: Folder, b: Folder) => comparePriority(prio(a), prio(b), now) || a.name.localeCompare(b.name, 'de');
+  const byTitle = (a: Deck, b: Deck) => comparePriority(prio(a), prio(b), now) || a.title.localeCompare(b.title, 'de');
   const byId = new Map<string, FolderNode>();
   for (const f of [...folders].sort(byName)) byId.set(f.id, { folder: f, children: [], decks: [] });
 

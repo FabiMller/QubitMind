@@ -7,7 +7,9 @@ import { Breadcrumbs } from '../../components/ui/Breadcrumbs';
 import { Button } from '../../components/ui/Button';
 import { Menu } from '../../components/ui/Menu';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { DeckTile, FolderTile, SectionTitle, TileGrid } from '../../components/library/Tiles';
+import { DeckTile, FolderTile, SectionTitle, TileGrid, starItem } from '../../components/library/Tiles';
+import { StarButton } from '../../components/library/StarButton';
+import { DeadlineBadge } from '../../components/library/Deadline';
 import { useLibraryActions } from '../../components/library/LibraryActions';
 import { useAppBar } from '../../components/layout/AppBarContext';
 import { IconPicker } from '../../components/icons/IconPicker';
@@ -51,7 +53,12 @@ export function FolderPage() {
           />
         }
         title={folder.name}
-        description={`${decks} ${decks === 1 ? 'Deck' : 'Decks'}${folders ? ` · ${folders} Unterordner` : ''}`}
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>{`${decks} ${decks === 1 ? 'Deck' : 'Decks'}${folders ? ` · ${folders} Unterordner` : ''}`}</span>
+            <DeadlineBadge deadline={data.deadlines.get(folder.id)} long />
+          </span>
+        }
         actions={
           // Smartphone: eine Zeile – „Neues Deck“ breit vorn, die anderen als Symbole
           <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -64,6 +71,12 @@ export function FolderPage() {
             <Button variant="primary" className="order-first flex-1 justify-center sm:order-none sm:flex-none" onClick={() => actions.newDeck(folder.id)}>
               <Plus size={15} /> Neues Deck
             </Button>
+            <StarButton
+              starred={!!folder.starred_at}
+              onToggle={() => void actions.toggleStar({ kind: 'folder', item: folder })}
+              size={17}
+              className="h-10 w-10"
+            />
             <Menu
               trigger={(p) => (
                 <Button {...p} variant="ghost" size="icon" aria-label="Weitere Aktionen">
@@ -71,7 +84,8 @@ export function FolderPage() {
                 </Button>
               )}
               items={[
-                { label: 'Umbenennen', icon: <Pencil />, onSelect: () => actions.renameFolder(folder) },
+                starItem(!!folder.starred_at, () => void actions.toggleStar({ kind: 'folder', item: folder })),
+                { label: 'Bearbeiten', icon: <Pencil />, onSelect: () => actions.renameFolder(folder) },
                 { label: 'Verschieben', icon: <FolderInput />, onSelect: () => actions.move({ kind: 'folder', id: folder.id }) },
                 { label: 'Exportieren', icon: <Share />, onSelect: () => actions.exportFolder(folder) },
                 { label: 'Ordner löschen', icon: <Trash2 />, onSelect: () => actions.deleteFolder(folder), danger: true },
@@ -107,7 +121,7 @@ export function FolderPage() {
               <SectionTitle>Ordner</SectionTitle>
               <TileGrid>
                 {node.children.map((n) => (
-                  <FolderTile key={n.folder.id} node={n} />
+                  <FolderTile key={n.folder.id} node={n} deadline={data.deadlines.get(n.folder.id)} />
                 ))}
               </TileGrid>
             </>
@@ -117,7 +131,7 @@ export function FolderPage() {
               <SectionTitle>Decks</SectionTitle>
               <TileGrid>
                 {node.decks.map((d) => (
-                  <DeckTile key={d.id} deck={d} stats={data.statsById.get(d.id)} />
+                  <DeckTile key={d.id} deck={d} stats={data.statsById.get(d.id)} deadline={data.deadlines.get(d.id)} />
                 ))}
               </TileGrid>
             </>

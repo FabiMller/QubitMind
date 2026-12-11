@@ -125,6 +125,7 @@ export class LocalStorageRepository implements IDataRepository {
       parent_id: input.parent_id ?? null,
       name: input.name.trim() || 'Neuer Ordner',
       icon: input.icon ?? null,
+      deadline: input.deadline ?? null,
       created_at: now,
       updated_at: now,
     };
@@ -180,6 +181,7 @@ export class LocalStorageRepository implements IDataRepository {
       user_id: input.user_id ?? null,
       folder_id: input.folder_id ?? null,
       icon: input.icon ?? null,
+      deadline: input.deadline ?? null,
       title: input.title.trim() || 'Unbenanntes Deck',
       description: input.description ?? '',
       tags: input.tags ?? [],

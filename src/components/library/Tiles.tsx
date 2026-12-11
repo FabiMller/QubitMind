@@ -1,6 +1,9 @@
 import { useState, type DragEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FolderInput, MoreHorizontal, Pencil, Play, Share, Trash2 } from 'lucide-react';
+import { FolderInput, MoreHorizontal, Pencil, Play, Share, Star, StarOff, Trash2 } from 'lucide-react';
+import { StarButton } from './StarButton';
+import { DeadlineBadge } from './Deadline';
+import type { EffectiveDeadline } from '../../utils/deadline';
 import type { Deck } from '../../types/models';
 import type { DeckStats } from '../../utils/deckStats';
 import { countDeep, type FolderNode } from '../../utils/folderTree';
@@ -26,7 +29,12 @@ function MoreButton(p: { onClick: () => void; 'aria-expanded': boolean }) {
   );
 }
 
-export function FolderTile({ node }: { node: FolderNode }) {
+/** Menüeintrag „Markieren“ / „Markierung entfernen“ */
+export function starItem(starred: boolean, onSelect: () => void) {
+  return { label: starred ? 'Markierung entfernen' : 'Markieren', icon: starred ? <StarOff /> : <Star />, onSelect };
+}
+
+export function FolderTile({ node, deadline }: { node: FolderNode; deadline?: EffectiveDeadline | null }) {
   const actions = useLibraryActions();
   const [over, setOver] = useState(false);
   const { decks, folders } = countDeep(node);
@@ -51,23 +59,28 @@ export function FolderTile({ node }: { node: FolderNode }) {
       onDrop={onDrop}
       className={cn(tileBase, over && 'border-accent-fg ring-2 ring-accent/50')}
     >
-      <Link to={`/folder/${node.folder.id}`} className="flex items-center gap-3.5 p-4 pr-12">
+      <Link to={`/folder/${node.folder.id}`} className="flex items-center gap-3.5 p-4 pr-20">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ink/[0.05] text-ink/70">
           <EntityIcon icon={node.folder.icon} fallback="folder" size={20} />
         </div>
         <div className="min-w-0">
           <div className="truncate text-[0.9375rem] font-semibold tracking-[-0.01em]">{node.folder.name}</div>
-          <div className="text-[0.8125rem] text-muted">
-            {decks} {decks === 1 ? 'Deck' : 'Decks'}
-            {folders > 0 && ` · ${folders} ${folders === 1 ? 'Ordner' : 'Ordner'}`}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted">
+            <span>
+              {decks} {decks === 1 ? 'Deck' : 'Decks'}
+              {folders > 0 && ` · ${folders} ${folders === 1 ? 'Ordner' : 'Ordner'}`}
+            </span>
+            <DeadlineBadge deadline={deadline} />
           </div>
         </div>
       </Link>
-      <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+      <div className="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center">
+        <StarButton subtle starred={!!node.folder.starred_at} onToggle={() => void actions.toggleStar({ kind: 'folder', item: node.folder })} />
         <Menu
           trigger={MoreButton}
           items={[
-            { label: 'Umbenennen', icon: <Pencil />, onSelect: () => actions.renameFolder(node.folder) },
+            starItem(!!node.folder.starred_at, () => void actions.toggleStar({ kind: 'folder', item: node.folder })),
+            { label: 'Bearbeiten', icon: <Pencil />, onSelect: () => actions.renameFolder(node.folder) },
             { label: 'Verschieben', icon: <FolderInput />, onSelect: () => actions.move({ kind: 'folder', id: node.folder.id }) },
             { label: 'Exportieren', icon: <Share />, onSelect: () => actions.exportFolder(node.folder) },
             { label: 'Löschen', icon: <Trash2 />, onSelect: () => actions.deleteFolder(node.folder), danger: true },
@@ -78,7 +91,7 @@ export function FolderTile({ node }: { node: FolderNode }) {
   );
 }
 
-export function DeckTile({ deck, stats }: { deck: Deck; stats?: DeckStats }) {
+export function DeckTile({ deck, stats, deadline }: { deck: Deck; stats?: DeckStats; deadline?: EffectiveDeadline | null }) {
   const actions = useLibraryActions();
   const navigate = useNavigate();
   const toStudy = stats ? stats.reviewDue + stats.learningDue + stats.newAvailable : 0;
@@ -87,7 +100,7 @@ export function DeckTile({ deck, stats }: { deck: Deck; stats?: DeckStats }) {
   return (
     <div draggable onDragStart={(e) => setDragItem(e, { kind: 'deck', id: deck.id })} className={cn(tileBase, 'flex flex-col')}>
       <Link to={`/deck/${deck.id}`} className="flex-1 p-5 pb-4">
-        <div className="flex items-start gap-3.5 pr-8">
+        <div className="flex items-start gap-3.5 pr-16">
           <div
             className={cn(
               'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl',
@@ -98,14 +111,21 @@ export function DeckTile({ deck, stats }: { deck: Deck; stats?: DeckStats }) {
           </div>
           <div className="min-w-0">
             <div className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug tracking-[-0.01em]">{deck.title}</div>
-            <div className="mt-0.5 text-[0.8125rem] text-muted">{stats?.total ?? 0} Karten</div>
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted">
+              <span>
+                {stats?.total ?? 0} {stats?.total === 1 ? 'Karte' : 'Karten'}
+              </span>
+              <DeadlineBadge deadline={deadline} />
+            </div>
           </div>
         </div>
       </Link>
-      <div className="absolute right-3 top-3">
+      <div className="absolute right-3 top-3 flex items-center">
+        <StarButton subtle starred={!!deck.starred_at} onToggle={() => void actions.toggleStar({ kind: 'deck', item: deck })} />
         <Menu
           trigger={MoreButton}
           items={[
+            starItem(!!deck.starred_at, () => void actions.toggleStar({ kind: 'deck', item: deck })),
             { label: 'Bearbeiten', icon: <Pencil />, onSelect: () => actions.editDeck(deck) },
             { label: 'Verschieben', icon: <FolderInput />, onSelect: () => actions.move({ kind: 'deck', id: deck.id }) },
             { label: 'Exportieren', icon: <Share />, onSelect: () => actions.exportDeck(deck) },

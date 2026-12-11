@@ -4,6 +4,7 @@ import type { Card, Deck, Folder } from '../types/models';
 import { computeDeckStats, type DeckStats } from '../utils/deckStats';
 import { startOfDay } from '../utils/date';
 import { buildTree, type LibraryTree } from '../utils/folderTree';
+import { deadlineIndex, type EffectiveDeadline } from '../utils/deadline';
 
 export interface DeckOverview {
   deck: Deck;
@@ -16,6 +17,8 @@ export interface Library {
   decks: DeckOverview[];
   statsById: Map<string, DeckStats>;
   tree: LibraryTree;
+  /** Effektive Deadlines (inkl. geerbter) je Ordner- und Deck-ID */
+  deadlines: Map<string, EffectiveDeadline>;
 }
 
 /** Lädt Ordner, Decks inkl. Karten und berechnet Tagesstatistiken */
@@ -48,6 +51,7 @@ export function useLibrary() {
       decks,
       statsById: new Map(decks.map((d) => [d.deck.id, d.stats])),
       tree: buildTree(folders, decks.map((d) => d.deck)),
+      deadlines: deadlineIndex(folders, decks.map((d) => d.deck)),
     };
   }, [query.data]);
 

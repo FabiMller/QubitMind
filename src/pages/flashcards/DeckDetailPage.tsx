@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
   Share,
+  Star,
   Trash2,
 } from 'lucide-react';
 import { useRepoQuery, useRepository } from '../../services/repository/RepositoryProvider';
@@ -29,6 +30,10 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { CardEditorModal } from '../../components/editor/CardEditorModal';
 import { CardPreviewModal } from '../../components/study/CardPreviewModal';
 import { SortableList } from '../../components/library/SortableList';
+import { StarButton } from '../../components/library/StarButton';
+import { starItem } from '../../components/library/Tiles';
+import { DeadlineBadge } from '../../components/library/Deadline';
+import { deckDeadline } from '../../utils/deadline';
 import { moveCard, sortCards } from '../../utils/cardOrder';
 import { MathTextRenderer } from '../../components/study/MathTextRenderer';
 import { useLibraryActions } from '../../components/library/LibraryActions';
@@ -36,9 +41,9 @@ import { useAppBar } from '../../components/layout/AppBarContext';
 import { IconPicker } from '../../components/icons/IconPicker';
 import { cn } from '../../utils/cn';
 
-type Filter = 'all' | 'new' | 'learning' | 'mastered';
+type Filter = 'all' | 'new' | 'learning' | 'mastered' | 'starred';
 
-function bucket(c: Card): Exclude<Filter, 'all'> {
+function bucket(c: Card): Exclude<Filter, 'all' | 'starred'> {
   const s = c.srs_state;
   if (s.state === 'new') return 'new';
   if (s.state === 'review' && s.interval_days >= 21) return 'mastered';
@@ -94,7 +99,7 @@ export function DeckDetailPage() {
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return ordered.filter((c) => (filter === 'all' || bucket(c) === filter) && (!q || cardPlainText(c).toLowerCase().includes(q)));
+    return ordered.filter((c) => (filter === 'all' || (filter === 'starred' ? !!c.starred_at : bucket(c) === filter)) && (!q || cardPlainText(c).toLowerCase().includes(q)));
   }, [ordered, filter, search]);
   /** Sortieren nur in der ungefilterten Liste – sonst wäre unklar, wohin eine Karte zwischen ausgeblendeten gehört */
   const sortable = filter === 'all' && !search.trim() && ordered.length > 1;
@@ -155,10 +160,19 @@ export function DeckDetailPage() {
             invalidate();
           }}
         />
-        <h1 className="text-[1.875rem] font-semibold leading-tight tracking-[-0.025em]">{deck.title}</h1>
+        <div className="flex items-start gap-1.5">
+          <h1 className="min-w-0 text-[1.875rem] font-semibold leading-tight tracking-[-0.025em]">{deck.title}</h1>
+          <StarButton
+            starred={!!deck.starred_at}
+            onToggle={() => void actions.toggleStar({ kind: 'deck', item: deck })}
+            size={20}
+            className="mt-0.5 h-9 w-9 rounded-full"
+          />
+        </div>
         {deck.description && <p className="mt-1.5 max-w-2xl text-[0.9062rem] text-muted">{deck.description}</p>}
         <div className="mt-2 flex flex-wrap gap-x-3 text-[0.8125rem] text-muted">
-          <span>{total} Karten</span>
+          <span>{total} {total === 1 ? 'Karte' : 'Karten'}</span>
+          <DeadlineBadge deadline={deckDeadline(data.folders, deck)} long />
           {deck.tags.map((t) => (
             <span key={t}>#{t}</span>
           ))}
@@ -190,6 +204,7 @@ export function DeckDetailPage() {
               </Button>
             )}
             items={[
+              starItem(!!deck.starred_at, () => void actions.toggleStar({ kind: 'deck', item: deck })),
               { label: 'Deck bearbeiten', icon: <Pencil />, onSelect: () => actions.editDeck(deck) },
               { label: 'Verschieben', icon: <FolderInput />, onSelect: () => actions.move({ kind: 'deck', id: deck.id }) },
               { label: 'Exportieren', icon: <Share />, onSelect: () => actions.exportDeck(deck) },
@@ -241,6 +256,9 @@ export function DeckDetailPage() {
                 { value: 'new', label: 'Neu' },
                 { value: 'learning', label: 'Lernen' },
                 { value: 'mastered', label: 'Beherrscht' },
+                ...(data.cards.some((c) => c.starred_at)
+                  ? [{ value: 'starred' as const, label: <Star size={13} className="fill-current text-amber-400" />, title: 'Markierte Karten' }]
+                  : []),
               ]}
             />
           </div>
@@ -269,7 +287,14 @@ export function DeckDetailPage() {
             items={visible}
             enabled={sortable}
             onMove={(id, to) => void reorder(id, to)}
-            renderItem={(c, i) => <CardRow index={i + 1} card={c} onClick={() => setPreviewIndex(i)} />}
+            renderItem={(c, i) => (
+              <CardRow
+                index={i + 1}
+                card={c}
+                onClick={() => setPreviewIndex(i)}
+                onStar={() => void actions.toggleStar({ kind: 'card', item: c })}
+              />
+            )}
           />
           {visible.length === 0 && <p className="py-10 text-center text-[0.8438rem] text-muted">Keine Karten gefunden.</p>}
         </>
@@ -290,6 +315,7 @@ export function DeckDetailPage() {
         index={previewIndex}
         onIndexChange={setPreviewIndex}
         onClose={() => setPreviewIndex(null)}
+        onStar={(c) => void actions.toggleStar({ kind: 'card', item: c })}
         onEdit={(c) => {
           setPreviewIndex(null);
           setEditing(c);
@@ -313,16 +339,23 @@ function Bucket({ label, value, dot }: { label: string; value: number; dot: stri
   );
 }
 
-function CardRow({ card, index, onClick }: { card: Card; index: number; onClick: () => void }) {
+function CardRow({ card, index, onClick, onStar }: { card: Card; index: number; onClick: () => void; onStar: () => void }) {
   const kinds = new Set([...sideKinds(card.front_blocks), ...sideKinds(card.back_blocks)]);
   const frontText = sidePlainText(card.front_blocks.filter((b) => b.type === 'text'));
   const backText = sidePlainText(card.back_blocks.filter((b) => b.type === 'text'));
   const s = card.srs_state;
   return (
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={0}
         onClick={onClick}
-        className="group grid w-full gap-x-6 gap-y-2 rounded-2xl border border-line bg-card px-5 py-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-ink/15 sm:grid-cols-[minmax(0,1fr)_1px_minmax(0,1.3fr)_auto]"
+        onKeyDown={(e) => {
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            onClick();
+          }
+        }}
+        className="group grid w-full cursor-pointer gap-x-6 gap-y-2 rounded-2xl border border-line bg-card px-5 py-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:border-ink/15 sm:grid-cols-[minmax(0,1fr)_1px_minmax(0,1.3fr)_auto]"
       >
         <div className="min-w-0 text-[0.9062rem] font-medium leading-relaxed">
           {frontText ? <MathTextRenderer text={frontText} inline /> : <span className="italic text-muted">Medien-Karte</span>}
@@ -347,11 +380,13 @@ function CardRow({ card, index, onClick }: { card: Card; index: number; onClick:
             </div>
           )}
         </div>
-        <div className="flex items-start gap-3 text-[0.75rem] text-muted sm:flex-col sm:items-end">
-          <span className="tabular-nums">#{index}</span>
+        <div className="flex items-center gap-3 text-[0.75rem] text-muted sm:flex-col sm:items-end">
+          <span className="flex items-center gap-1 tabular-nums">
+            <StarButton subtle starred={!!card.starred_at} onToggle={onStar} size={14} className="-my-1.5 h-7 w-7" />#{index}
+          </span>
           {s.state !== 'new' && <span className="whitespace-nowrap">{relativeDue(s.due_date)}</span>}
           <ChevronRight size={15} className="hidden opacity-0 transition-opacity group-hover:opacity-100 sm:block" />
         </div>
-      </button>
+      </div>
   );
 }

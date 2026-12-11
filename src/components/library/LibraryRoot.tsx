@@ -35,14 +35,14 @@ export function LibraryRoot({ data }: { data: Library }) {
       {data.tree.roots.length > 0 && (
         <TileGrid>
           {data.tree.roots.map((n) => (
-            <FolderTile key={n.folder.id} node={n} />
+            <FolderTile key={n.folder.id} node={n} deadline={data.deadlines.get(n.folder.id)} />
           ))}
         </TileGrid>
       )}
       {data.tree.rootDecks.length > 0 && (
         <TileGrid>
           {data.tree.rootDecks.map((d) => (
-            <DeckTile key={d.id} deck={d} stats={data.statsById.get(d.id)} />
+            <DeckTile key={d.id} deck={d} stats={data.statsById.get(d.id)} deadline={data.deadlines.get(d.id)} />
           ))}
         </TileGrid>
       )}

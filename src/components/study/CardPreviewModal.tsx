@@ -5,6 +5,7 @@ import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { cn } from '../../utils/cn';
 import { PagedCardSide } from './PagedCardSide';
+import { StarButton } from '../library/StarButton';
 
 /**
  * Karte ansehen (aus der Kartenliste eines Decks): antippen dreht sie um,
@@ -16,6 +17,7 @@ export function CardPreviewModal({
   onIndexChange,
   onClose,
   onEdit,
+  onStar,
 }: {
   /** Liste, durch die geblättert wird (z. B. die gefilterten Karten) */
   cards: Card[];
@@ -24,6 +26,8 @@ export function CardPreviewModal({
   onIndexChange: (i: number) => void;
   onClose: () => void;
   onEdit: (card: Card) => void;
+  /** Stern setzen/entfernen (fehlt → kein Stern) */
+  onStar?: (card: Card) => void;
 }) {
   const card = index !== null ? cards[index] : undefined;
   const [back, setBack] = useState(false);
@@ -39,10 +43,11 @@ export function CardPreviewModal({
         e.preventDefault();
         setBack((b) => !b);
       } else if (e.key.toLowerCase() === 'e' && card) onEdit(card);
+      else if (e.key.toLowerCase() === 's' && card && onStar) onStar(card);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [index, cards.length, card, onIndexChange, onEdit]);
+  }, [index, cards.length, card, onIndexChange, onEdit, onStar]);
 
   if (index === null || !card) return null;
 
@@ -72,8 +77,8 @@ export function CardPreviewModal({
               back && '[transform:rotateY(180deg)]',
             )}
           >
-            <Face label="Vorderseite" blocks={card.front_blocks} hidden={back} onEdit={() => onEdit(card)} />
-            <Face label="Rückseite" blocks={card.back_blocks} hidden={!back} back onEdit={() => onEdit(card)} />
+            <Face label="Vorderseite" blocks={card.front_blocks} hidden={back} onEdit={() => onEdit(card)} starred={!!card.starred_at} onStar={onStar && (() => onStar(card))} />
+            <Face label="Rückseite" blocks={card.back_blocks} hidden={!back} back onEdit={() => onEdit(card)} starred={!!card.starred_at} onStar={onStar && (() => onStar(card))} />
           </div>
         </div>
 
@@ -105,12 +110,16 @@ function Face({
   hidden,
   back,
   onEdit,
+  starred,
+  onStar,
 }: {
   label: string;
   blocks: CardBlock[];
   hidden: boolean;
   back?: boolean;
   onEdit: () => void;
+  starred: boolean;
+  onStar?: () => void;
 }) {
   const centered = blocks.length === 1 && blocks[0].type === 'text' && blocks[0].content.length < 90 && !blocks[0].content.includes('\n');
   return (
@@ -124,6 +133,8 @@ function Face({
     >
       <div className="mb-3 flex items-center justify-between">
         <span className="text-[0.75rem] font-medium text-muted">{label}</span>
+        <span className="ml-auto" />
+        {onStar && <StarButton starred={starred} onToggle={onStar} size={15} className="rounded-full" />}
         <button
           type="button"
           onClick={onEdit}
