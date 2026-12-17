@@ -8,6 +8,7 @@ import { DeckDetailPage } from './pages/flashcards/DeckDetailPage';
 import { ImportPage } from './pages/flashcards/ImportPage';
 import { StatsPage } from './pages/flashcards/StatsPage';
 import { StudySessionPage } from './pages/flashcards/StudySessionPage';
+import { StarredStudyPage } from './pages/flashcards/StarredStudyPage';
 import { FolderPage } from './pages/flashcards/FolderPage';
 import { LibraryPage } from './pages/flashcards/LibraryPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
@@ -41,6 +42,7 @@ export default function App() {
           <Routes>
             {/* Fokus-Modus ohne Sidebar */}
             <Route path="/deck/:deckId/study" element={<StudySessionPage />} />
+            <Route path="/study/starred" element={<StarredStudyPage />} />
             <Route element={<AppLayout />}>
               {/* StudySpace: Übersicht über alle Lern-Bereiche; Karteikarten als eigener Bereich */}
               <Route index element={<StudyOverviewPage />} />

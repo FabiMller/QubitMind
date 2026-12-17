@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Play } from 'lucide-react';
 import type { Library } from '../../hooks/useDeckOverview';
 import { sidePlainText } from '../../utils/cardText';
 import { MathTextRenderer } from '../study/MathTextRenderer';
@@ -9,6 +9,8 @@ import { DeckTile, FolderTile, SectionTitle, TileGrid } from './Tiles';
 import { StarButton } from './StarButton';
 import { useLibraryActions } from './LibraryActions';
 import { comparePriority } from '../../utils/deadline';
+import { Button } from '../ui/Button';
+import { StarredStudyDialog } from '../study/StarredStudyDialog';
 
 const newest = (a: { starred_at?: string | null }, b: { starred_at?: string | null }) => (b.starred_at ?? '').localeCompare(a.starred_at ?? '');
 const CARD_LIMIT = 6;
@@ -17,6 +19,7 @@ const CARD_LIMIT = 6;
 export function StarredSection({ data }: { data: Library }) {
   const actions = useLibraryActions();
   const [allCards, setAllCards] = useState(false);
+  const [studyOpen, setStudyOpen] = useState(false);
 
   const { folders, decks, cards } = useMemo(() => {
     // Deadline zuerst, dann zuletzt markiert
@@ -34,7 +37,16 @@ export function StarredSection({ data }: { data: Library }) {
 
   return (
     <section aria-label="Markiert">
-      <SectionTitle>Markiert</SectionTitle>
+      <SectionTitle
+        actions={
+          <Button size="sm" variant="primary" className="rounded-full" onClick={() => setStudyOpen(true)}>
+            <Play size={11} className="fill-current" /> Markierte lernen
+          </Button>
+        }
+      >
+        Markiert
+      </SectionTitle>
+      <StarredStudyDialog open={studyOpen} onClose={() => setStudyOpen(false)} data={data} />
       <div className="space-y-4">
         {(folders.length > 0 || decks.length > 0) && (
           <TileGrid>

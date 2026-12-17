@@ -407,7 +407,7 @@ export function StudySessionPage() {
   );
 }
 
-function NavArrow({
+export function NavArrow({
   dir,
   disabled,
   onClick,
@@ -444,7 +444,7 @@ function isShortText(blocks: CardBlock[]): boolean {
   );
 }
 
-function CardFace({
+export function CardFace({
   label,
   hidden,
   back,
@@ -491,18 +491,26 @@ function CardFace({
   );
 }
 
-function SessionComplete({
+export function SessionComplete({
   done,
   correct,
   minutes,
   onBack,
   onHome,
+  doneText = 'Alle fälligen Karten dieses Decks sind für heute erledigt.',
+  emptyText = 'In diesem Deck ist heute nichts mehr zu tun.',
+  backLabel = 'Zurück zum Deck',
+  homeLabel = 'Zu den Karteikarten',
 }: {
   done: number;
   correct: number;
   minutes: number;
   onBack: () => void;
   onHome: () => void;
+  doneText?: string;
+  emptyText?: string;
+  backLabel?: string;
+  homeLabel?: string;
 }) {
   useKeydown((e) => {
     if (e.key === 'Enter') onBack();
@@ -517,7 +525,7 @@ function SessionComplete({
           {done > 0 ? 'Sitzung abgeschlossen' : 'Nichts fällig'}
         </h1>
         <p className="mt-1.5 text-[0.8438rem] text-muted">
-          {done > 0 ? 'Alle fälligen Karten dieses Decks sind für heute erledigt.' : 'In diesem Deck ist heute nichts mehr zu tun.'}
+          {done > 0 ? doneText : emptyText}
         </p>
         {done > 0 && (
           <dl className="mt-8 grid grid-cols-3 overflow-hidden rounded-2xl border border-line bg-card">
@@ -537,10 +545,10 @@ function SessionComplete({
         )}
         <div className="mt-8 flex justify-center gap-2">
           <Button variant="ghost" onClick={onHome}>
-            Zu den Karteikarten
+            {homeLabel}
           </Button>
           <Button variant="primary" onClick={onBack}>
-            Zurück zum Deck <Kbd className="border-accent-ink/30 bg-transparent text-accent-ink/80">↵</Kbd>
+            {backLabel} <Kbd className="border-accent-ink/30 bg-transparent text-accent-ink/80">↵</Kbd>
           </Button>
         </div>
       </div>
