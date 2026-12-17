@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ChartSpline,
+  Check,
   ChevronRight,
   FileInput,
   FolderInput,
@@ -180,15 +181,21 @@ export function DeckDetailPage() {
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <Button
-            variant="primary"
             size="lg"
             className="w-full justify-center rounded-full px-6 sm:w-auto"
-            disabled={toStudy === 0}
-            onClick={() => navigate(`/deck/${deck.id}/study`)}
+            variant={toStudy > 0 ? 'primary' : 'secondary'}
+            disabled={total === 0}
+            title={toStudy > 0 ? undefined : 'Für heute erledigt – du kannst trotzdem lernen'}
+            onClick={() => navigate(toStudy > 0 ? `/deck/${deck.id}/study` : `/deck/${deck.id}/study?mehr=1`)}
           >
             <Play size={15} className="fill-current" />
-            {toStudy > 0 ? `Lernen · ${toStudy}` : 'Für heute erledigt'}
+            {toStudy > 0 ? `Lernen · ${toStudy}` : 'Trotzdem lernen'}
           </Button>
+          {toStudy === 0 && total > 0 && (
+            <span className="inline-flex items-center gap-1 px-1 text-[0.8125rem] text-muted">
+              <Check size={14} className="text-accent-fg" /> Für heute erledigt
+            </span>
+          )}
           {/* Smartphone: Hinzufügen · Importieren · Mehr in einer Zeile */}
           <div className="flex w-full min-w-0 items-center gap-2 sm:contents">
           <Button size="lg" className="min-w-0 flex-1 justify-center rounded-full px-3 sm:flex-none sm:px-5" onClick={openNew}>

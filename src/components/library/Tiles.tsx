@@ -148,6 +148,18 @@ export function DeckTile({ deck, stats, deadline }: { deck: Deck; stats?: DeckSt
             <Play size={12} className="fill-current" /> {toStudy}
           </Button>
         )}
+        {toStudy === 0 && (stats?.total ?? 0) > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="rounded-full text-muted"
+            title="Für heute erledigt – trotzdem lernen"
+            aria-label={`${deck.title}: für heute erledigt – trotzdem lernen`}
+            onClick={() => navigate(`/deck/${deck.id}/study?mehr=1`)}
+          >
+            <Play size={12} /> Üben
+          </Button>
+        )}
       </div>
     </div>
   );

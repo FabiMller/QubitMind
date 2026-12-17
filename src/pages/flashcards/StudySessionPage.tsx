@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, ChevronLeft, ChevronRight, Pencil, X } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Check, ChevronLeft, ChevronRight, Pencil, Play, X } from 'lucide-react';
 import { useRepository } from '../../services/repository/RepositoryProvider';
 import type { Card, CardBlock, CardState, Deck, Rating } from '../../types/models';
 import { previewIntervals, schedule } from '../../utils/sm2';
@@ -46,8 +46,24 @@ function interleave(reviews: string[], fresh: string[]): string[] {
   return out;
 }
 
+/**
+ * Zusatzrunde „Trotzdem lernen“: alle Karten, die nicht schon in der Warteschlange sind –
+ * Lernkarten, neue Karten (über dem Tageslimit, in Deck-Reihenfolge) und noch nicht fällige Wiederholungen (nach Fälligkeit).
+ */
+function extraQueue(all: Iterable<Card>, exclude: Set<string>): QueueItem[] {
+  const rest = [...all].filter((c) => !exclude.has(c.id));
+  const byDue = (a: Card, b: Card) => a.srs_state.due_date.localeCompare(b.srs_state.due_date);
+  const learning = rest.filter((c) => c.srs_state.state === 'learning' || c.srs_state.state === 'relearning').sort(byDue);
+  const reviews = rest.filter((c) => c.srs_state.state === 'review').sort(byDue);
+  const fresh = sortCards(rest.filter((c) => c.srs_state.state === 'new'));
+  return [...learning.map((c) => c.id), ...interleave(reviews.map((c) => c.id), fresh.map((c) => c.id))].map((id) => ({ id, dueAt: 0 }));
+}
+
 export function StudySessionPage() {
   const { deckId = '' } = useParams();
+  /** ?mehr=1: Deck ist für heute erledigt, trotzdem lernen */
+  const [searchParams] = useSearchParams();
+  const wantExtra = searchParams.get('mehr') === '1';
   const navigate = useNavigate();
   const { repo, invalidate } = useRepository();
 
@@ -98,13 +114,15 @@ export function StudySessionPage() {
       ];
       setDeck(d);
       setCards(new Map(all.map((c) => [c.id, c])));
-      setQueue(q);
+      // Nichts fällig, aber ausdrücklich gewünscht → gleich mit der Zusatzrunde beginnen
+      setQueue(q.length === 0 && wantExtra ? extraQueue(all, new Set()) : q);
       setLoaded(true);
       shownAt.current = Date.now();
     })();
     return () => {
       active = false;
     };
+    // wantExtra nur beim Öffnen auswerten
   }, [repo, deckId]);
 
   // Uhr für Lernschritte (< 1 Min / 10 Min)
@@ -171,6 +189,14 @@ export function StudySessionPage() {
   }, [queue, cards]);
 
   const previews = useMemo(() => (current ? previewIntervals(current.srs_state) : null), [current]);
+
+  /** Zusatzrunde: alle übrigen Karten des Decks anhängen (Empfehlung „für heute erledigt“ übergehen) */
+  const learnMore = useCallback(() => {
+    setQueue((q) => [...q, ...extraQueue(cards.values(), new Set(q.map((x) => x.id)))]);
+    setFallbackIndex(0);
+    setFocusId(null);
+    setNow(Date.now());
+  }, [cards]);
 
   /* ---------- Bewerten ---------- */
   const rate = useCallback(
@@ -392,6 +418,7 @@ export function StudySessionPage() {
           minutes={(Date.now() - session.startedAt) / 60000}
           onBack={() => navigate(`/deck/${deck.id}`)}
           onHome={() => navigate('/flashcards')}
+          onMore={cards.size > 0 ? learnMore : undefined}
         />
       )}
 
@@ -501,6 +528,7 @@ export function SessionComplete({
   emptyText = 'In diesem Deck ist heute nichts mehr zu tun.',
   backLabel = 'Zurück zum Deck',
   homeLabel = 'Zu den Karteikarten',
+  onMore,
 }: {
   done: number;
   correct: number;
@@ -511,6 +539,8 @@ export function SessionComplete({
   emptyText?: string;
   backLabel?: string;
   homeLabel?: string;
+  /** „Trotzdem lernen“ – „für heute erledigt“ ist nur eine Empfehlung */
+  onMore?: () => void;
 }) {
   useKeydown((e) => {
     if (e.key === 'Enter') onBack();
@@ -551,6 +581,16 @@ export function SessionComplete({
             {backLabel} <Kbd className="border-accent-ink/30 bg-transparent text-accent-ink/80">↵</Kbd>
           </Button>
         </div>
+        {onMore && (
+          <div className="mt-6 border-t border-line pt-5">
+            <p className="text-[0.78rem] text-muted">
+              Für heute ist das die Empfehlung – du kannst trotzdem direkt weiterlernen.
+            </p>
+            <Button className="mt-3 rounded-full" onClick={onMore}>
+              <Play size={12} className="fill-current" /> Trotzdem lernen
+            </Button>
+          </div>
+        )}
       </div>
     </main>
   );
